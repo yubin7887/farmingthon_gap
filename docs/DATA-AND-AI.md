@@ -35,6 +35,14 @@ KOSIS 자동 조회는 `KOSIS_API_KEY`와 표별 `KOSIS_<tableId>_SPEC` 환경 �
 
 ## 모델
 
+### 공개 KoBERT 감정 분류 (합성 데모)
+
+[jeongyoonhuh/kobert-emotion-6class](https://huggingface.co/jeongyoonhuh/kobert-emotion-6class)의 고정 리비전 `5b9f63e19feacf1ba60944ee3e130667483a1e84`을 사용합니다. 모델 카드에 따르면 monologg/kobert를 AI Hub 공감형 대화 데이터로 파인튜닝한 6분류 모델입니다. 가중치는 safetensors로 로컬에서만 읽습니다. 모델 및 토크나이저 다운로드와 합성 예시 검증은 README 참조. 기본 비활성이고, Spring 공개 경로는 demo 프로필에만 존재합니다.
+
+기쁨, 슬픔, 분노, 불안, 당황, 상처 중 텍스트가 나타내는 감정 후보를 분류합니다. 중립 클래스가 없어 중립적인 글도 강제로 분류될 수 있습니다. 256토큰을 넘거나 최대 softmax 점수가 0.70 미만인 경우 분류를 유보합니다. 이 기준은 합성 데모 편의용이며 검증된 안전/임상 기준이 아닙니다. 모델 점수는 해당 감정에 대한 실제 학생의 상태나 위험 확률이 아닙니다. 학생의 본인 작성 글·댓글만 별도 동의 후 일회성으로 확인하고 결과를 저장하지 않습니다. 학생 실서비스 적용·라이선스/데이터 이용조건·연령 적합성·정확도 검증은 별도입니다.
+
+### 기존 위기 문맥 분류 (별도 승인 헤드)
+
 `pip install -r requirements-models.txt`는 실제 모델 검증 환경에서만 수행합니다. 공급처의 버전/커밋을 감사한 뒤 잠그고 모델 산출물 체크섬을 기록하세요. 본 배포에는 학습 자료나 모델 가중치가 없습니다. 공식 KoBERT 토크나이저와 동일 모델을 기반으로 한, 승인된 `model.safetensors` 및 설정 파일 폴더에 `labels.json`을 놓고 `KOBERT_APPROVED_HEAD`로 지정합니다.
 
 ```json

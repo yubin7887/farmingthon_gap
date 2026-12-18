@@ -73,6 +73,12 @@ class TextOut(Strict):
     modelVersion: str
 
 
+class EmotionOut(Strict):
+    emotion: Literal["기쁨", "슬픔", "분노", "불안", "당황", "상처", "UNCERTAIN"]
+    score: float | None = Field(ge=0, le=1)
+    modelVersion: str
+
+
 class DrawingOut(Strict):
     classification: Literal["DISTRESS_SCENE", "NO_CUE", "UNCERTAIN", "UNAVAILABLE"]
     modelVersion: str
@@ -188,6 +194,21 @@ def text_analysis(body: TextIn):
         raise HTTPException(503, "Text analysis unavailable") from None
 
 
+@APP.post("/internal/v1/emotion-analysis", response_model=EmotionOut, dependencies=[Depends(authorize)])
+def emotion_analysis(body: TextIn):
+    # Separate from text-analysis: emotion labels are not crisis signals.
+    if os.getenv("KOBERT_EMOTION_ENABLED") != "1":
+        raise HTTPException(503, "Demo emotion model not enabled")
+    if body.source not in ("POST", "COMMENT"):
+        raise HTTPException(422, "Unsupported source")
+    try:
+        from kobert_emotion import infer, MODEL_VERSION
+        emotion, score = infer(body.text)
+        return EmotionOut(emotion=emotion, score=score, modelVersion=MODEL_VERSION)
+    except Exception:
+        raise HTTPException(503, "Emotion analysis unavailable") from None
+
+
 @APP.post("/internal/v1/drawing-analysis", response_model=DrawingOut, dependencies=[Depends(authorize)], openapi_extra={"requestBody":{"required":True,"content":{"image/png":{"schema":{"type":"string","format":"binary"}}}}})
 async def drawing_analysis(request: Request, x_request_id: str = Header(min_length=1, max_length=64)):
     if request.headers.get("content-type") != "image/png":
@@ -229,4 +250,10 @@ def conversation(body: ConversationIn):
 
 if __name__ == "__main__":
     import uvicorn
+    if os.getenv("KOBERT_EMOTION_ENABLED") == "1":
+        try:
+            from kobert_emotion import backend
+            backend()
+        except Exception:
+            print("KoBERT emotion model unavailable; run kobert_emotion.py first.")
     uvicorn.run(APP, host="127.0.0.1", port=8001, access_log=False)

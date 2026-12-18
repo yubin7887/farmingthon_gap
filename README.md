@@ -68,14 +68,31 @@ Spring 프로세스에도 같은 `AI_TOKEN`과 `AI_URL=http://127.0.0.1:8001`을
 
 - 운영 화면의 CSV 업로드는 승인한 출처의 공개 집계만 받습니다. 표별 입력 형식은 `docs/DATA-AND-AI.md`를 참고하세요. 데모에는 공식 통계 실측치가 기본으로 들어 있지 않습니다.
 - 학교 운영 화면에 나이스 교육청·학교 코드가 있고 서버 키가 있으면 교사 화면에서 나이스 월별 학사일정을 조회할 수 있습니다. DataZoom과 Wee는 외부 링크/학교 확인 자료를 사용합니다.
-- KoBERT 추론은 `skt/kobert-base-v1`+공식 토크나이저와 승인된 로컬 헤드를 요구합니다. 이 패키지에는 학교나 학생 원본, 학습 완료된 헤드가 없습니다. 승인된 학습 데이터 및 평가 없이는 비활성 상태를 유지하세요.
+- 게시글·댓글 감정 분류 데모는 공개 학습 완료 모델 [jeongyoonhuh/kobert-emotion-6class](https://huggingface.co/jeongyoonhuh/kobert-emotion-6class)를 로컬에 내려받아 사용합니다. KoBERT 그대로이며 추가 학습과 외부 API 키가 필요 없습니다. 합성 입력 전용이며 실제 위기 탐지용 헤드와 분리합니다.
+- 위기 문맥 분류는 기존대로 `skt/kobert-base-v1`+공식 토크나이저와 승인된 로컬 헤드(`KOBERT_APPROVED_HEAD`)를 요구합니다. 승인된 학습 데이터 및 평가 없이는 비활성 상태를 유지하세요.
 - CLIP RN50 추론 코드와 정책 규칙 테스트가 포함됩니다. 그림 점수는 기본 OFF입니다. 실모델 다운로드·합성 그림 보정은 별도 작업입니다.
 - Gemini 평가 스크립트는 성인 전용 별도 환경에서 고정 합성 문장에만 사용합니다. 실제 학생용 서버는 심사 완료한 제공자 설정이 없으면 항상 기본 도움 문구를 반환합니다. Gemini 평가를 실서비스에 연결하지 마세요.
+
+### KoBERT 감정 분류 데모 켜기 (Windows PowerShell)
+
+위의 FastAPI 가상환경 및 공통 `AI_TOKEN`을 준비한 뒤, 프로젝트 루트에서 실행합니다.
+
+```powershell
+cd ai
+.venv/Scripts/python.exe -m pip install -r requirements-emotion.txt
+.venv/Scripts/python.exe kobert_emotion.py
+$env:KOBERT_EMOTION_ENABLED = "1"
+.venv/Scripts/python.exe app.py
+```
+
+`kobert_emotion.py` 실행은 모델(약 369MB)을 최초 다운로드하고 합성 문장으로 로컬 추론을 검증합니다. 재실행 때는 다운로드 캐시를 사용합니다. 실행 중 학생 글을 외부 모델 서비스에 보내지 않습니다. 이 기능에 `KOBERT_APPROVED_HEAD`는 필요하지 않습니다. Spring도 같은 `AI_TOKEN`, `AI_URL=http://127.0.0.1:8001` 및 `demo` 프로필로 시작합니다.
+
+본인 게시글·댓글에 대한 분석 동의 후 `POST /api/v1/posts/{postId}/emotion-analysis` 또는 `POST /api/v1/posts/{postId}/comments/{commentId}/emotion-analysis`로 호출할 수 있습니다(기존 세션·CSRF 헤더 필요). 프론트 UI는 아직 연결하지 않았습니다. 응답은 `READY`(6종 감정 및 모델 점수), `UNCERTAIN`, `UNAVAILABLE` 중 하나입니다. 실제 학생 데이터로 사용하지 마세요. 위험도 스코어링, 교사 알림, 저장에는 사용하지 않습니다.
 
 ## 검증 재현
 
 - `mvn -f backend/pom.xml test` — 안전 문맥, 시간 경계, 학급 기준, TOTP 기준 사례.
 - `npm run build` (`web` 폴더) — TypeScript와 Vite 프로덕션 빌드.
-- `python -m unittest -v` (`ai` 폴더) — CLIP 정책 숫자 예시와 내부 계약.
+- `python -m unittest -v` (`ai` 폴더) — CLIP 정책, KoBERT 감정 분류 결과 처리 및 내부 계약(모델 추론은 모의 테스트).
 - **새로운 데모 서버에서** `$env:TEST_URL='http://127.0.0.1:8080'; node scripts/smoke.mjs` — 테스트용 H2 DB를 변경하므로 사용 중인 데모 계정/운영 서비스에서 실행하지 마세요.
 - 실제 PostgreSQL, S3, SMTP, KOSIS, KoBERT 체크포인트, CLIP 가중치, 외부 생성 모델은 키·데이터·인프라가 필요한 별도 운영 검증 대상입니다. `docs/VERIFICATION.md`에 이 패키지의 실제 확인 범위를 기록했습니다.

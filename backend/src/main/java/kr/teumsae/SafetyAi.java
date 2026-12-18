@@ -52,6 +52,17 @@ class SafetyAi {
         if(r==null || !(r.get("modelVersion") instanceof String version) || version.isBlank() || !Set.of("SELF","OTHER","QUOTED","UNCLEAR").contains(Objects.toString(r.get("speaker"),"")) || !Set.of("NOW","PAST","UNCLEAR").contains(Objects.toString(r.get("time"),"")) || !Set.of("DISTRESS","SELF_HARM","NONE","UNCERTAIN").contains(Objects.toString(r.get("cue"),"")))return new Analysis("UNAVAILABLE",false);
         return new Analysis("READY","SELF".equals(r.get("speaker"))&&"NOW".equals(r.get("time"))&&Set.of("DISTRESS","SELF_HARM").contains(r.get("cue")));
     }
+    // Demo-only emotion categories, deliberately not converted to Analysis or risk signals.
+    Map<String,Object> emotion(String source,String text){
+        var r=call("emotion-analysis",m("requestId",id(),"source",source,"text",text),null);
+        if(r==null || !(r.get("modelVersion") instanceof String version) || version.isBlank())return m("state","UNAVAILABLE");
+        var label=Objects.toString(r.get("emotion"),"");
+        if("UNCERTAIN".equals(label)&&r.get("score")==null)return m("state","UNCERTAIN","modelVersion",version);
+        if(!Set.of("기쁨","슬픔","분노","불안","당황","상처").contains(label)
+                || !(r.get("score") instanceof Number n) || !Double.isFinite(n.doubleValue())
+                || n.doubleValue()<0 || n.doubleValue()>1)return m("state","UNAVAILABLE");
+        return m("state","READY","emotion",label,"score",n.doubleValue(),"modelVersion",version);
+    }
     Analysis drawing(byte[] image){
         var r=call("drawing-analysis",null,image);if(r==null || !(r.get("modelVersion") instanceof String v)||v.isBlank()||!(r.get("policyVersion") instanceof String p)||p.isBlank())return new Analysis("UNAVAILABLE",false);
         return switch(Objects.toString(r.get("classification"),"")){case "DISTRESS_SCENE"->new Analysis("READY",true);case "NO_CUE","UNCERTAIN"->new Analysis("READY",false);default->new Analysis("UNAVAILABLE",false);};

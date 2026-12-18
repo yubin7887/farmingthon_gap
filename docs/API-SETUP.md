@@ -11,7 +11,8 @@
 | Spring → FastAPI | 발급 사이트 없음. 로컬에서 무작위 공유 비밀 생성 | 두 프로세스: 동일한 `AI_TOKEN`; Spring만 `AI_URL` |
 | 학생용 외부 대화 | 학교가 연령·처리 목적·보관·이전·위탁 조건을 승인한 제공자의 **전용 HTTPS 어댑터**를 준비하고 그 어댑터에서 서버 토큰을 발급. 일반 Gemini 키를 이 자리에 넣지 않음 | FastAPI: `CONVERSATION_MODE=approved-provider`, `PROVIDER_REVIEWED=1`, `APPROVED_CONVERSATION_URL`, `APPROVED_CONVERSATION_TOKEN`. Spring: `AI_PROVIDER_NOTICE`. 학생이 내 설정에서 별도 동의해야 호출 |
 | Gemini 성인 합성 평가만 | [Google AI Studio API Keys](https://aistudio.google.com/app/apikey)에 로그인 → 평가용 프로젝트 선택/생성 → **Create API key**. [현재 키 안내](https://aistudio.google.com/docs/api-key) 확인 | **격리된 성인 평가 프로세스만** `GEMINI_API_KEY`, `SYNTHETIC_ADULT_EVAL=1`, `python eval_gemini_synthetic.py`. 테스트는 코드에 포함된 고정 합성 문장만 보냄 |
-| KoBERT·CLIP | 공개 코드/가중치는 보통 API 키 없음. 승인된 KoBERT 헤드와 검토된 CLIP 설정을 준비 | FastAPI: `KOBERT_APPROVED_HEAD`, `CLIP_ENABLED`, `CLIP_T`, `CLIP_M`, `CLIP_POLICY_VERSION`. `DRAWING_SCORING`은 기본 `false` 유지 |
+| KoBERT 게시글·댓글 감정 분류(합성 데모) | API 키 없음. README의 모델 설치·다운로드 명령 실행 | FastAPI: `KOBERT_EMOTION_ENABLED=1`; 별도 모델 키나 추가 학습 불필요. Spring은 demo 프로필 |
+| 위기 문맥 KoBERT·CLIP | 공개 코드/가중치는 보통 API 키 없음. 승인된 KoBERT 헤드와 검토된 CLIP 설정을 준비 | FastAPI: `KOBERT_APPROVED_HEAD`, `CLIP_ENABLED`, `CLIP_T`, `CLIP_M`, `CLIP_POLICY_VERSION`. `DRAWING_SCORING`은 기본 `false` 유지 |
 | 교직원 MFA | 발급 사이트 없음. 서버 암호화 키는 운영자가 한 번 생성. 교직원 개인 TOTP는 첫 로그인 때 앱에서 등록 | Spring: `TOTP_ENCRYPTION_KEY`; 재시작 때 같은 값을 사용 |
 
 DataZoom과 Wee 기관 검색은 [DataZoom](https://datazoom.kfsp.or.kr/main.do)·[Wee 기관찾기](https://www.wee.go.kr/center?menuId=MENU002100100000000)를 참고해 학교 담당자가 확인합니다. 현재 프로젝트는 두 사이트에서 자동 수집하지 않으며, 별도 키 등록도 없습니다. 정서·행동특성검사 공개표는 CSV 등록이라 키가 없습니다.
