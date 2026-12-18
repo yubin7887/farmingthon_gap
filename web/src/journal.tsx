@@ -99,10 +99,9 @@ function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
  function updateMood(next:Mood){setMood(next);moodSave.queue(next);}
  return <>
   <section className={'journal-mood mood-row'+(current?' has-mood':'')} aria-labelledby="journal-mood-title">
-   <div className="mood-surface" aria-hidden="true"/>
-   <div className="mood-header">
-    {current&&<span className="mood-island-emoji" style={{background:current[3]}} aria-label={current[1]} role="img">{current[2]}</span>}
-    <div><h2 id="journal-mood-title">이날의 기분</h2><time dateTime={data.date}><span className="mood-full-date">{data.date}</span><span className="mood-short-date">{data.date.slice(5).replace('-','.')}</span></time></div>
+   <div className="mood-island">
+    {current&&<span key={mood} className="mood-island-emoji" style={{background:current[3]}} aria-label={current[1]} role="img">{current[2]}</span>}
+    <div><h2 id="journal-mood-title">이날의 기분</h2><time dateTime={data.date}><span className="mood-full-date">{data.date}</span><span className="mood-short-date" aria-hidden="true">{data.date.slice(5).replace('-','.')}</span></time></div>
    </div>
    <MoodPicker value={mood} onChange={updateMood}/>
   </section>

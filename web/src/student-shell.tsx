@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowLeftRight,BookOpen,ChevronDown,Compass,LogOut,MessageCircle,Settings,ShieldCheck} from 'lucide-react';
 import {Link,Navigate,Route,Routes,useLocation,useNavigate} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
@@ -48,16 +48,58 @@ export function StudentShell({me}:{me:Me}) {
    </div>
   </header>
   <main id="main" className="content student-content">
-   <Routes>
-    <Route index element={<Community/>}/><Route path="posts/:id" element={<PostDetail/>}/>
-    <Route path="journal" element={<Journal/>}/><Route path="chat" element={<Community/>}/>
-    <Route path="settings" element={<SettingsPage/>}/><Route path="guide" element={<StudentGuide/>}/>
-    <Route path="support" element={<SupportPage/>}/><Route path="*" element={<Navigate to="/" replace/>}/>
-   </Routes>
+   <StudentRoutes/>
    <footer className="footer student-footer"><span>© 틈새 · 학교 익명 커뮤니티와 개인 기록장</span></footer>
   </main>
   <ChatWidget open={chatOpen} onOpenChange={setChatOpen}/>
  </div>;
+}
+
+function StudentRoutes(){
+ const location=useLocation();
+ const [shown,setShown]=useState(location);
+ const face=useRef<HTMLDivElement>(null),turn=useRef<number|null>(null);
+ const path=location.pathname.replace(/\/$/,'')||'/';
+ const from=shown.pathname.replace(/\/$/,'')||'/';
+ const direction=from==='/'&&path==='/journal'?1:from==='/journal'&&path==='/'?-1:0;
+ const pending=direction!==0;
+
+ useLayoutEffect(()=>{
+  if(location===shown)return;
+  const node=face.current;
+  if(!direction||!node?.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+   if(direction)window.scrollTo({top:0,behavior:'instant'});
+   setShown(location);return;
+  }
+  // Keep the current route mounted until it turns edge-on, then reveal the other side.
+  const out=node.animate([
+   {transform:'rotateY(0deg)',opacity:1},
+   {transform:`rotateY(${direction*76}deg)`,opacity:0},
+  ],{duration:155,easing:'cubic-bezier(.5,0,.8,.5)',fill:'forwards'});
+  let active=true;
+  void out.finished.then(()=>{if(active){turn.current=direction;setShown(location);}},()=>{});
+  return()=>{active=false;out.cancel();};
+ },[direction,location,shown]);
+
+ useLayoutEffect(()=>{
+  const next=turn.current,node=face.current;turn.current=null;
+  if(next===null||!node)return;
+  window.scrollTo({top:0,behavior:'instant'});
+  const enter=node.animate([
+   {transform:`rotateY(${-next*76}deg)`,opacity:0},
+   {transform:'rotateY(0deg)',opacity:1},
+  ],{duration:245,easing:'cubic-bezier(.15,.75,.3,1)'});
+  return()=>enter.cancel();
+ },[shown]);
+
+ return <div className="student-flip-stage"><div className="student-flip-face" ref={face} inert={pending}>
+  <Routes location={pending?shown:location}>
+   <Route index element={<Community/>}/><Route path="posts/:id" element={<PostDetail/>}/>
+   <Route path="journal" element={<Journal/>}/><Route path="chat" element={<Community/>}/>
+   <Route path="settings" element={<SettingsPage/>}/><Route path="guide" element={<StudentGuide/>}/>
+   <Route path="support" element={<SupportPage/>}/><Route path="*" element={<Navigate to="/" replace/>}/>
+  </Routes>
+ </div></div>;
 }
 
 function StudentGuide(){return <>

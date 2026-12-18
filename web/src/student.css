@@ -15,6 +15,8 @@
 .profile-links nav a:hover,.profile-links>button:hover{background:#f4effc;text-decoration:none}
 .student-content{box-sizing:content-box;max-width:var(--student-max);padding-bottom:30px}
 .student-footer{padding-right:60px}
+.student-flip-stage{perspective:1400px;perspective-origin:center 180px}
+.student-flip-face{transform-origin:center;backface-visibility:hidden}
 
 .service-banner{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(170px,22vw,255px);overflow:hidden;background:#eee5ff;border:1px solid #e9defb;border-radius:24px;margin-bottom:clamp(22px,3vw,35px);color:#34244e}
 .service-banner>img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:70% 50%}
@@ -59,16 +61,19 @@
 .calendar-island{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:0;border:0;border-radius:inherit;color:inherit;background:transparent;transition:background .2s ease}
 .calendar-island:hover{background:#ffffff1a}
 .journal-mood{grid-row:1;grid-column:2;min-width:0;min-height:54px}
-.mood-row{--mood-island:156px;--mood-gap:12px;position:relative;isolation:isolate;display:grid;grid-template-columns:var(--mood-island) minmax(0,1fr);align-items:center;gap:var(--mood-gap);min-height:68px}
-/* Only the surface retracts; the five choices stay in place and remain selectable. */
-.mood-surface{position:absolute;inset:0 auto 0 0;z-index:-1;width:100%;border:1px solid var(--line);border-radius:19px;background:#fff;transition:width .33s cubic-bezier(.22,.8,.22,1),border-radius .33s ease,background-color .25s ease}
-.has-mood .mood-surface{width:var(--mood-island);border-radius:34px;background:#f0e9ff;border-color:#e5d8f7}
-.mood-header{display:flex;align-items:center;gap:8px;min-width:0;padding-inline:14px}
-.mood-header h2{font-size:15px;line-height:1.25}
-.mood-header time{display:block;color:var(--muted);font-size:12px}
+.mood-row{--mood-narrow:82px;--mood-offset:137px;--mood-duration:.4s;--mood-ease:cubic-bezier(.22,.8,.22,1);display:grid;grid-template-columns:minmax(0,1fr);align-items:center;min-height:72px;transition:min-height var(--mood-duration) var(--mood-ease)}
+.mood-row.has-mood{--mood-offset:94px;min-height:59px}
+/* The card itself shrinks to its left edge. The radio controls are a separate layer. */
+.mood-island{grid-area:1/1;justify-self:start;align-self:stretch;display:flex;align-items:center;gap:3px;width:100%;padding:6px 13px;border:1px solid var(--line);border-radius:19px;background:#fff;transition:width var(--mood-duration) var(--mood-ease),border-radius var(--mood-duration) var(--mood-ease),background-color .28s ease,border-color .28s ease}
+.has-mood .mood-island{width:var(--mood-narrow);justify-content:center;flex-direction:column;padding-inline:0;color:#fff;background:#382b53;border-color:#594574;border-radius:28px;box-shadow:0 4px 14px #382b5326}
+.mood-island h2{font-size:15px;line-height:1.25}
+.mood-island time{display:block;color:var(--muted);font-size:12px}
+.has-mood .mood-island time{color:#f0e6ff;text-align:center;font-size:10px;line-height:1.1}
 .mood-short-date{display:none}
-.mood-island-emoji{display:grid;place-items:center;flex-shrink:0;width:31px;height:31px;border-radius:50%;font-size:18px}
-.mood-row .moods{max-width:420px;min-width:0;margin:0;padding:5px 7px 5px 0}
+.has-mood .mood-island h2,.has-mood .mood-full-date{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.has-mood .mood-short-date{display:inline}
+.mood-island-emoji{display:grid;place-items:center;flex-shrink:0;width:29px;height:29px;border-radius:50%;font-size:17px}
+.mood-row .moods{grid-area:1/1;position:relative;justify-self:start;width:min(420px,calc(100% - var(--mood-offset)));min-width:0;margin:0 0 0 var(--mood-offset);padding:5px 7px 5px 0;transition:margin-left var(--mood-duration) var(--mood-ease),width var(--mood-duration) var(--mood-ease)}
 .mood-row .mood{min-height:44px;padding:3px 1px;gap:2px;align-content:center}
 .mood-row .mood span{width:27px;height:27px;font-size:17px}
 .journal-load{padding:8px}
@@ -92,6 +97,7 @@
  .service-banner,.journal-day-content,.profile-links:not([hidden]){animation:student-enter .24s ease-out both}
  .bird-chat:not([hidden]){animation:chat-unfold .22s ease-out both}
  .calendar-island svg{animation:island-glyph .17s .13s ease-out both}
+ .mood-island-emoji{animation:island-glyph .23s ease-out both}
 }
 
 @media(max-width:760px){
@@ -118,19 +124,18 @@
  .calendar-sheet .calendar button{grid-template-columns:minmax(0,1fr);font-size:12px;padding-inline:1px}
  .calendar-sheet .calendar-date{gap:2px}
  .calendar-sheet .calendar-emoji{font-size:11px}
- .mood-row{--mood-island:60px;--mood-gap:6px;min-height:62px}
- .mood-header{justify-content:center;padding-inline:4px;text-align:center}
- .mood-header h2{font-size:11px;word-break:keep-all}
- .mood-header time{font-size:10px}
+ .mood-row{--mood-narrow:50px;--mood-offset:68px;min-height:66px}
+ .mood-row.has-mood{--mood-offset:56px;min-height:57px}
+ .mood-island{padding-inline:5px}
+ .mood-island h2{font-size:11px;word-break:keep-all}
+ .mood-island time{font-size:10px}
  .mood-short-date{display:inline}
- .mood-full-date{display:none}
- .has-mood .mood-header{gap:2px;flex-direction:column}
- .has-mood .mood-header h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .mood-full-date{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  .mood-row .moods{gap:3px;padding-right:3px}
  .mood-row .mood span{width:24px;height:24px;font-size:16px}
  .mood-row .mood b{font-size:clamp(8px,2.1vw,10px)}
 }
 @media(max-width:360px){
- .mood-row{--mood-island:52px}
+ .mood-row{--mood-offset:62px}
  .mood-row .mood b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
