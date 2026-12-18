@@ -55,6 +55,56 @@
         }
       }
     },
+    "/internal/v1/emotion-analysis": {
+      "post": {
+        "summary": "Emotion Analysis",
+        "operationId": "emotion_analysis_internal_v1_emotion_analysis_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmotionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/drawing-analysis": {
       "post": {
         "summary": "Drawing Analysis",
@@ -241,6 +291,48 @@
           "policyVersion"
         ],
         "title": "DrawingOut"
+      },
+      "EmotionOut": {
+        "properties": {
+          "emotion": {
+            "type": "string",
+            "enum": [
+              "기쁨",
+              "슬픔",
+              "분노",
+              "불안",
+              "당황",
+              "상처",
+              "UNCERTAIN"
+            ],
+            "title": "Emotion"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "modelVersion": {
+            "type": "string",
+            "title": "Modelversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emotion",
+          "score",
+          "modelVersion"
+        ],
+        "title": "EmotionOut"
       },
       "HTTPValidationError": {
         "properties": {

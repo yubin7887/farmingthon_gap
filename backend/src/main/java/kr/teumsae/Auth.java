@@ -45,7 +45,7 @@ class Auth {
         return m("status",guardian.equals("PENDING")?"GUARDIAN_PENDING":role.equals("TEACHER")?"APPROVAL_PENDING":"CREATED");
     }
     @PostMapping("/login") Object login(@RequestBody Map<String,Object> in,HttpServletRequest q,HttpServletResponse r){
-        var email=email(in);String pass=value(in,"password",100);limits.take("login-ip:"+q.getRemoteAddr(),45,300);limits.take("login-user:"+hash(email),10,300);
+        var email=email(in);String pass=rawPassword(in);if(pass.getBytes(StandardCharsets.UTF_8).length>72)throw error(401,"UNAUTHENTICATED","이메일 또는 비밀번호를 확인해 주세요.");limits.take("login-ip:"+q.getRemoteAddr(),45,300);limits.take("login-user:"+hash(email),10,300);
         var u=a.one("select * from members where email=?",email);
         if(!passwords.matches(pass,u==null?dummy:s(u,"password_hash")) || u==null || !b(u,"enabled"))throw error(401,"UNAUTHENTICATED","이메일 또는 비밀번호를 확인해 주세요.");
         if(!b(u,"approved"))throw error(403,"APPROVAL_PENDING","학교의 계정 승인을 기다리고 있습니다.");
@@ -80,11 +80,13 @@ class Auth {
     }
     @PostMapping("/password-reset/confirm") @Transactional Object confirm(@RequestBody Map<String,Object> in,HttpServletRequest q){
         limits.take("reset-confirm:"+q.getRemoteAddr(),15,3600);var t=hash(value(in,"token",80));var password=password(in);
-        var r=a.one("select * from password_resets where token_hash=? and expires_at>? and used=false for update",t,a.now());if(r==null)throw bad("복구 코드가 만료되었거나 잘못되었습니다.");
-        a.db.update("update password_resets set used=true where token_hash=?",t);a.db.update("update members set password_hash=?,auth_epoch=auth_epoch+1 where id=?",passwords.encode(password),r.get("member_id"));return m("status","UPDATED");
+        var lookup=a.one("select member_id from password_resets where token_hash=?",t);if(lookup==null)throw bad("복구 코드가 만료되었거나 잘못되었습니다.");var member=lookup.get("member_id");
+        if(a.one("select id from members where id=? and enabled=true for update",member)==null||a.one("select 1 from password_resets where token_hash=? and expires_at>? and used=false",t,a.now())==null)throw bad("복구 코드가 만료되었거나 잘못되었습니다.");
+        a.db.update("update password_resets set used=true where member_id=?",member);a.db.update("update members set password_hash=?,auth_epoch=auth_epoch+1 where id=?",passwords.encode(password),member);return m("status","UPDATED");
     }
     static String email(Map<String,?> in){var e=value(in,"email",254).toLowerCase(Locale.ROOT);if(!e.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw bad("이메일을 확인해 주세요.");return e;}
-    static String password(Map<String,?> in){var p=value(in,"password",100);if(p.length()<10||p.getBytes(StandardCharsets.UTF_8).length>72)throw bad("비밀번호는 10자 이상, UTF-8 72바이트 이하로 설정해 주세요.");return p;}
+    static String rawPassword(Map<String,?> in){if(!(in.get("password") instanceof String p)||p.isBlank()||p.length()>100)throw bad("비밀번호를 확인해 주세요.");return p;}
+    static String password(Map<String,?> in){var p=rawPassword(in);if(p.length()<10||p.getBytes(StandardCharsets.UTF_8).length>72)throw bad("비밀번호는 10자 이상, UTF-8 72바이트 이하로 설정해 주세요.");return p;}
 }
 @Component
 class Limits {

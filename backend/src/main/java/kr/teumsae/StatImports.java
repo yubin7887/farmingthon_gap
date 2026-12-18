@@ -45,8 +45,8 @@ class StatImports {
             var rows=mode.equals("KOSIS_SYNC")?kosis(source,spec):csv(source,spec,csv);
             if(rows.isEmpty()||rows.size()>12000)throw new IllegalArgumentException("행 개수를 확인해 주세요.");
             var keys=new HashSet<List<Object>>();for(var r:rows)if(!keys.add(List.of(r.metric,r.region,r.population,r.year)))throw new IllegalArgumentException("논리 키가 중복됩니다.");
-            tx.executeWithoutResult(t->{var rev=id();a.db.batchUpdate("insert into public_stats values(?,?,?,?,?,?,?,?,?,?)",rows.stream().map(r->new Object[]{source,r.metric,r.region,r.population,r.year,r.unit,r.value,r.status,spec.url,rev}).toList());
-                if(a.db.update("update stat_publications set revision=? where source_id=?",rev,source)==0)a.db.update("insert into stat_publications values(?,?)",source,rev);
+            tx.executeWithoutResult(t->{a.one("select id from schools where id=? for update",u.school());var rev=id();a.db.batchUpdate("insert into public_stats values(?,?,?,?,?,?,?,?,?,?)",rows.stream().map(r->new Object[]{source,r.metric,r.region,r.population,r.year,r.unit,r.value,r.status,spec.url,rev}).toList());
+                if(a.db.update("update school_stat_publications set revision=? where school_id=? and source_id=?",rev,u.school(),source)==0)a.db.update("insert into school_stat_publications values(?,?,?)",u.school(),source,rev);
                 a.db.update("update import_jobs set status='SUCCEEDED',row_count=?,revision=? where id=?",rows.size(),rev,job);});
         }catch(Exception e){a.db.update("update import_jobs set status='FAILED',error_count=1,detail=? where id=?",e instanceof ImportError?e.getMessage():"자료 형식, 출처 설정 또는 연결 상태를 확인해 주세요. 마지막 게시본은 유지됩니다.",job);}
         return job(a.one("select * from import_jobs where id=?",job));
@@ -72,25 +72,49 @@ class StatImports {
     List<Row> kosis(String source,Spec spec)throws Exception{
         String key=env.getProperty("KOSIS_API_KEY","");String mapping=env.getProperty("KOSIS_"+source+"_SPEC","");
         if(spec.org.isEmpty()||key.isBlank()||mapping.isBlank())throw new ImportError("검증된 KOSIS 코드나 API 키가 없습니다. 공식 공개 집계 CSV를 등록할 수 있습니다.");
-        var cfg=json.readTree(mapping);var params=new LinkedHashMap<String,String>();params.put("method","getList");params.put("prdSe","Y");params.put("format","json");params.put("jsonVD","Y");params.put("apiKey",key);params.put("orgId",spec.org);params.put("tblId",source);
+        var cfg=json.readTree(mapping);var params=new LinkedHashMap<String,String>();params.put("method","getList");params.put("prdSe","Y");params.put("format","json");params.put("jsonVD","Y");params.put("smblChk","Y");params.put("apiKey",key);params.put("orgId",spec.org);params.put("tblId",source);
         for(var k:List.of("itmId","objL1","objL2","objL3","objL4","objL5","objL6","objL7","objL8","startPrdDe","endPrdDe"))if(cfg.path("query").hasNonNull(k))params.put(k,cfg.path("query").path(k).asText());
-        if(!params.keySet().containsAll(Set.of("itmId","startPrdDe","endPrdDe"))||!cfg.hasNonNull("outputItem")||!cfg.hasNonNull("outputUnit")||!cfg.hasNonNull("regionField")||!cfg.path("regions").isObject())throw new ImportError("공식 생성기의 항목·단위·지역 매핑이 필요합니다.");
+        validateConfig(cfg,params);
+        if(params.get("startPrdDe").compareTo(params.get("endPrdDe"))>0)throw new ImportError("KOSIS 시작·종료 연도를 확인해 주세요.");
         String qs=params.entrySet().stream().map(x->x.getKey()+"="+URLEncoder.encode(x.getValue(),StandardCharsets.UTF_8)).collect(Collectors.joining("&"));
         var req=HttpRequest.newBuilder(URI.create("https://kosis.kr/openapi/Param/statisticsParameterData.do?"+qs)).timeout(Duration.ofSeconds(15)).GET().build();
-        var res=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build().send(req,HttpResponse.BodyHandlers.ofInputStream());
-        List<Row> rows=new ArrayList<>();try(var body=res.body()){if(res.statusCode()!=200)throw new ImportError("KOSIS 응답을 받아오지 못했습니다.");var bytes=body.readNBytes(4_000_001);if(bytes.length>4_000_000)throw new ImportError("KOSIS 응답이 너무 큽니다.");var data=json.readTree(bytes);if(!data.isArray())throw new ImportError("KOSIS에서 자료 배열을 반환하지 않았습니다.");
-        for(var row:data){if(!source.equals(row.path("TBL_ID").asText())||!spec.org.equals(row.path("ORG_ID").asText())||!cfg.path("outputItem").asText().equals(row.path("ITM_ID").asText())||!cfg.path("outputUnit").asText().equals(row.path("UNIT_NM").asText()))throw new ImportError("KOSIS 항목·표·단위가 설정과 다릅니다.");
-            var required=cfg.path("fixed").fields();while(required.hasNext()){var e=required.next();if(!e.getValue().asText().equals(row.path(e.getKey()).asText()))throw new ImportError("KOSIS 대상 코드가 설정과 다릅니다.");}
-            String raw=row.path("DT").asText("").strip();String status=raw.isEmpty()||raw.equals("-")?"MISSING":Set.of("…","*","x","X").contains(raw)?"SUPPRESSED":"AVAILABLE";
-            rows.add(validate(spec,cfg.path("regions").path(row.path(cfg.path("regionField").asText()).asText()).asText(),spec.population,row.path("PRD_DE").asText(),status.equals("AVAILABLE")?raw:"",spec.unit,status));}}
-        return rows;
+        var res=BoundedHttp.send(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build(),req,4_000_000,Duration.ofSeconds(15));
+        if(res.statusCode()!=200)throw new ImportError("KOSIS 응답을 받아오지 못했습니다.");return parseKosis(source,spec,cfg,json.readTree(res.body()));
     }
-    List<Map<String,Object>> components(String region){int year=0;var nation=values(SUICIDE,"KR");var staff=values(STAFF,"KR");for(int y:staff.keySet())if(nation.containsKey(y)&&nation.containsKey(y-1)&&nation.containsKey(y-2))year=Math.max(year,y);
-        var rDeath=mean(values(SUICIDE,region),year);var nDeath=mean(nation,year);var rStaff=values(STAFF,region).get(year);var nStaff=staff.get(year);
+    static void validateConfig(JsonNode cfg,Map<String,String> params){
+        if(cfg==null||!params.keySet().containsAll(Set.of("itmId","objL1","startPrdDe","endPrdDe"))||!params.get("startPrdDe").matches("\\d{4}")||!params.get("endPrdDe").matches("\\d{4}")||params.get("itmId").isBlank()||params.get("objL1").isBlank()||cfg.path("outputItem").asText().isBlank()||cfg.path("outputUnit").asText().isBlank()||!cfg.path("regionField").asText().matches("C[1-8]")||!cfg.path("regions").isObject()||cfg.path("regions").isEmpty()||!cfg.path("fixed").isObject())throw new ImportError("공식 생성기의 항목·단위·연도·지역 매핑과 고정 대상 설정이 필요합니다.");
+    }
+    List<Row> parseKosis(String source,Spec spec,JsonNode cfg,JsonNode data){
+        if(data==null||!data.isArray()||data.isEmpty()||data.size()>12000)throw new ImportError("KOSIS에서 유효한 자료를 반환하지 않았습니다. 키, 호출한도, 연도 또는 조회조건을 확인해 주세요.");
+        List<Row> rows=new ArrayList<>();String regionField=cfg.path("regionField").asText();String from=cfg.path("query").path("startPrdDe").asText(),to=cfg.path("query").path("endPrdDe").asText();
+        for(var row:data){
+            String period=row.path("PRD_SE").asText();
+            String expectedUnit=cfg.path("outputUnit").asText(), reportedUnit=row.path("UNIT_NM").asText("");
+            // The annual staffing rows omit the unit on the two per-100,000 child categories.
+            boolean staffingUnitOmitted=source.equals(STAFF)&&reportedUnit.isEmpty()&&expectedUnit.equals("명")
+                && Set.of("B0401","B0402").contains(row.path("C2").asText());
+            if(!source.equals(row.path("TBL_ID").asText())||!spec.org.equals(row.path("ORG_ID").asText())
+                ||!cfg.path("outputItem").asText().equals(row.path("ITM_ID").asText())
+                ||!(expectedUnit.equals(reportedUnit)||staffingUnitOmitted)||!(period.equals("A")||period.equals("Y")))
+                throw new ImportError("KOSIS 항목·표·단위·주기가 설정과 다릅니다.");
+            String year=row.path("PRD_DE").asText();if(!year.matches("\\d{4}")||year.compareTo(from)<0||year.compareTo(to)>0)throw new ImportError("KOSIS 응답 연도가 설정과 다릅니다.");
+            String population=spec.population;String institutionField=cfg.path("institutionField").asText();
+            if(source.equals(USE)&&!institutionField.isBlank()){
+                if(!institutionField.matches("C[1-8]")||institutionField.equals(regionField))throw new ImportError("기관 분류 필드를 확인해 주세요.");
+                String v=cfg.path("institutions").path(row.path(institutionField).asText()).asText();if(!v.matches("TOTAL|[A-Z0-9_-]{1,24}"))throw new ImportError("KOSIS 기관 매핑을 확인해 주세요.");if(!v.equals("TOTAL"))population+=":"+v;
+            }
+            for(int i=1;i<=8;i++){String field="C"+i;if(field.equals(regionField)||(source.equals(USE)&&field.equals(institutionField)))continue;
+                if(!Objects.equals(row.path(field).asText(""),cfg.path("fixed").path(field).asText("")))throw new ImportError("KOSIS 응답의 고정 대상 코드가 설정과 다릅니다.");}
+            String raw=row.path("DT").asText("").strip();String status=raw.isEmpty()||Set.of("-","…","...",".").contains(raw)?"MISSING":Set.of("*","x","X").contains(raw)?"SUPPRESSED":"AVAILABLE";
+            rows.add(validate(spec,cfg.path("regions").path(row.path(regionField).asText()).asText(),population,year,status.equals("AVAILABLE")?raw:"",spec.unit,status));
+        }return rows;
+    }
+    List<Map<String,Object>> components(String school,String region){int year=0;var nation=values(school,SUICIDE,"KR");var staff=values(school,STAFF,"KR");for(int y:staff.keySet())if(nation.containsKey(y)&&nation.containsKey(y-1)&&nation.containsKey(y-2))year=Math.max(year,y);
+        var rDeath=mean(values(school,SUICIDE,region),year);var nDeath=mean(nation,year);var rStaff=values(school,STAFF,region).get(year);var nStaff=staff.get(year);
         return List.of(component(SUICIDE,rDeath,nDeath,year,3,true),component(STAFF,rStaff,nStaff,year,1,false));}
-    Map<Integer,BigDecimal> values(String source,String region){var r=new HashMap<Integer,BigDecimal>();for(var row:a.db.queryForList("select s.stat_year,s.stat_value from public_stats s join stat_publications p on p.source_id=s.source_id and p.revision=s.revision where s.source_id=? and s.region=? and s.status='AVAILABLE' and s.population=?",source,region,SOURCES.get(source).population))r.put(n(row,"stat_year"),(BigDecimal)row.get("stat_value"));return r;}
+    Map<Integer,BigDecimal> values(String school,String source,String region){var r=new HashMap<Integer,BigDecimal>();for(var row:a.db.queryForList("select s.stat_year,s.stat_value from public_stats s join school_stat_publications p on p.source_id=s.source_id and p.revision=s.revision where p.school_id=? and s.source_id=? and s.region=? and s.status='AVAILABLE' and s.population=?",school,source,region,SOURCES.get(source).population))r.put(n(row,"stat_year"),(BigDecimal)row.get("stat_value"));return r;}
     static BigDecimal mean(Map<Integer,BigDecimal> vals,int year){if(!vals.keySet().containsAll(Set.of(year,year-1,year-2)))return null;return vals.get(year).add(vals.get(year-1)).add(vals.get(year-2)).divide(BigDecimal.valueOf(3),20,RoundingMode.HALF_EVEN);}
     Map<String,Object> component(String source,BigDecimal region,BigDecimal national,int year,int years,boolean higher){var spec=SOURCES.get(source);return m("sourceId",source,"metricId",spec.metric,"status",region==null||national==null?"UNAVAILABLE":"AVAILABLE","points",region==null||national==null?null:(higher?region.compareTo(national)>0:region.compareTo(national)<0)?1:0,"regionValue",region,"nationalValue",national,"unit",spec.unit,"populationGroup",spec.population,"fromYear",year==0?null:year-years+1,"toYear",year==0?null:year,"sourceUrl",spec.url);}
-    Object published(int off){return page(a.db.queryForList("select s.* from public_stats s join stat_publications p on p.source_id=s.source_id and p.revision=s.revision order by s.source_id,s.stat_year desc,s.region,s.population limit 31 offset ?",off).stream().map(r->m("sourceId",r.get("source_id"),"metricId",r.get("metric_id"),"regionCode",r.get("region"),"populationGroup",r.get("population"),"year",r.get("stat_year"),"value",r.get("stat_value"),"unit",r.get("unit"),"status",same(r,"status","AVAILABLE")?"AVAILABLE":"UNAVAILABLE","availabilityReason",r.get("status"),"sourceUrl",r.get("source_url"),"revision",r.get("revision"))).toList(),off);}
+    Object published(String school,int off){return page(a.db.queryForList("select s.* from public_stats s join school_stat_publications p on p.source_id=s.source_id and p.revision=s.revision where p.school_id=? order by s.source_id,s.stat_year desc,s.region,s.population limit 31 offset ?",school,off).stream().map(r->m("sourceId",r.get("source_id"),"metricId",r.get("metric_id"),"regionCode",r.get("region"),"populationGroup",r.get("population"),"year",r.get("stat_year"),"value",r.get("stat_value"),"unit",r.get("unit"),"status",same(r,"status","AVAILABLE")?"AVAILABLE":"UNAVAILABLE","availabilityReason",r.get("status"),"sourceUrl",r.get("source_url"),"revision",r.get("revision"))).toList(),off);}
     static Map<String,Object> job(Map<String,Object> r){return m("id",r.get("id"),"sourceId",r.get("source_id"),"mode",r.get("mode"),"status",r.get("status"),"rowCount",r.get("row_count"),"errorCount",r.get("error_count"),"revision",r.get("revision"),"detail",r.get("detail"),"createdAt",stamp(r.get("created_at")));}
 }

@@ -19,7 +19,7 @@ class ClassStats {
     @GetMapping("/classes") Object classes(){var u=a.user("TEACHER");return items(a.db.queryForList("select c.* from classes c join class_teachers t on t.class_id=c.id where c.school_id=? and t.teacher_id=? order by c.name",u.school(),u.id()).stream().map(r->m("id",r.get("id"),"name",r.get("name"),"enrollment",r.get("enrollment"))).toList());}
     @GetMapping("/classes/{classId}/mood-stats") Object stats(@PathVariable String classId){check(classId);var today=a.today();var days=new ArrayList<Map<String,Object>>();for(int i=6;i>=0;i--)days.add(daily(classId,today.minusDays(i)));return m("today",days.getLast(),"days",days);}
     @GetMapping("/classes/{classId}/mood-trends") Object trends(@PathVariable String classId){var u=check(classId);return report(u.school(),classId,a.today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(1));}
-    @GetMapping("/reference-stats") Object reference(@RequestParam(defaultValue="0") String cursor){a.user("TEACHER");return refs.published(cursor(cursor));}
+    @GetMapping("/reference-stats") Object reference(@RequestParam(defaultValue="0") String cursor){var u=a.user("TEACHER");return refs.published(u.school(),cursor(cursor));}
     Member check(String id){var u=a.user("TEACHER");if(a.one("select 1 from classes c join class_teachers t on t.class_id=c.id where c.id=? and c.school_id=? and t.teacher_id=?",id,u.school(),u.id())==null)throw missing();return u;}
     Map<String,Object> daily(String cls,LocalDate day){
         var count=new TreeMap<String,Integer>();for(var k:MOODS)count.put(k,0);
@@ -38,7 +38,7 @@ class ClassStats {
     Map<String,Object> report(String school,String cls,LocalDate start){var settings=a.one("select * from schools where id=?",school);var current=week(cls,start);var previous=week(cls,start.minusWeeks(1));var out=m("visibility","VISIBLE","alertPriority",null,"supportScore",m("status","NOT_SCORED","total",null,"trendPoints",null,"publicComponents",List.of(),"ruleVersion",RULE));
         if(!same(current,"status","VISIBLE")||!same(previous,"status","VISIBLE")){out.put("visibility",same(current,"status","SUPPRESSED")||same(previous,"status","SUPPRESSED")?"SUPPRESSED":"NO_DATA");return out;}
         var threshold=(BigDecimal)settings.get("threshold");var diff=((BigDecimal)current.get("averagePp")).subtract((BigDecimal)previous.get("averagePp"));
-        int points=trend(diff,threshold);var components=points==0?List.<Map<String,Object>>of():refs.components(s(settings,"region"));
+        int points=trend(diff,threshold);var components=points==0?List.<Map<String,Object>>of():refs.components(school,s(settings,"region"));
         boolean complete=points==0||components.stream().allMatch(c->c.get("points")!=null);
         Integer total=complete?points+components.stream().mapToInt(c->n(c,"points")).sum():null;
         out.put("currentWeek",current);out.put("previousWeek",previous);out.put("changePp",diff);out.put("supportScore",m("status",complete?"COMPLETE":"PARTIAL","total",total,"trendPoints",points,"publicComponents",components,"ruleVersion",RULE));

@@ -27,9 +27,10 @@ spring:
 app:
   ai-url: ${AI_URL:}
   ai-token: ${AI_TOKEN:}
+  ai-provider-notice: ${AI_PROVIDER_NOTICE:}
+  drawing-scoring: ${DRAWING_SCORING:false}
   smtp-from: ${SMTP_FROM:}
   retention-days: ${RETENTION_DAYS:90}
-  drawing-scoring: false
 ---
 spring:
   config:
@@ -37,8 +38,8 @@ spring:
       on-profile: demo
   datasource:
     url: ${DEMO_DB:jdbc:h2:mem:teumsae;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}
-    username: sa
-    password: ''
+    username: ${DEMO_DB_USER:sa}
+    password: ${DEMO_DB_PASSWORD:}
 server:
   servlet:
     session:

@@ -23,6 +23,7 @@ function code(secret,slot=Math.floor(Date.now()/30000)){
 const guest=new Client(),student=new Client(),alt=new Client(),teacher=new Client(),admin=new Client();
 assert.ok((await guest.req('/help/resources')).resources.some(r=>r.url==='tel:109'));
 await guest.req('/auth/me','GET',undefined,401);
+assert.equal((await guest.req('/auth/login','POST',{email:'no@account.test',password:'none'},403)).code,'CSRF_INVALID');
 assert.equal((await student.login('student@teumsae.test')).status,'SIGNED_IN');await alt.login('student@teumsae.test');
 const claim=async (c,id)=>c.req('/journal/mood-prompt/claim','POST',{clientRequestId:id});
 const keys=[randomUUID(),randomUUID()];const [x,y]=await Promise.all([claim(student,keys[0]),claim(alt,keys[1])]);
@@ -40,8 +41,8 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 const draw=new FormData();draw.append('file',new Blob([png],{type:'image/png'}),'dot.png');draw.append('expectedVersion','0');
 const drawing=await student.req(journal+'/drawing','PUT',draw);assert.equal(drawing.analysisState,'DISABLED');assert.equal((await student.req(journal+'/drawing')).at(0),137);
 await student.req(journal+'/analysis-corrections','PUT',{source:'DRAWING',sourceVersion:drawing.version});assert.equal((await student.req(journal)).drawing.excludedFromSuggestion,true);
-const ch=(await student.req('/chat/sessions','POST')).id;const msg=t=>student.req(`/chat/sessions/${ch}/messages`,'POST',{clientMessageId:randomUUID(),message:t});
-assert.equal((await msg('안녕하세요')).type,'FALLBACK');assert.equal((await msg('지금 죽고 싶어요')).safetyNotice.kind,'IMMEDIATE_GUIDANCE');assert.equal((await msg('자해 생각이 들어요')).safetyNotice.kind,'CHECK_IN');assert.equal((await msg('친구가 죽고 싶다고 했어요')).type,'FALLBACK');
+const ch=(await student.req('/chat/sessions','POST')).id;assert.equal((await alt.req('/chat/sessions')).session.id,ch);assert.equal((await alt.req('/chat/sessions','POST')).id,ch);const msg=t=>student.req(`/chat/sessions/${ch}/messages`,'POST',{clientMessageId:randomUUID(),message:t});
+assert.equal((await msg('안녕하세요')).type,'FALLBACK');const draft=await student.req(`/chat/sessions/${ch}/summary`,'POST');assert.equal(draft.type,'LOCAL_DRAFT');assert.match(draft.text,/안녕하세요/);assert.equal((await msg('지금 죽고 싶어요')).safetyNotice.kind,'IMMEDIATE_GUIDANCE');assert.equal((await student.req(`/chat/sessions/${ch}/summary`,'POST')).type,'SAFETY_GUIDANCE');assert.equal((await msg('자해 생각이 들어요')).safetyNotice.kind,'CHECK_IN');assert.equal((await msg('친구가 죽고 싶다고 했어요')).type,'FALLBACK');
 assert.equal((await student.req('/support/requests')).items.length,0);
 const recipients=await student.req('/support/recipients');const request={teacherId:recipients.items[0].id,message:'면담을 예약하고 싶어요.',consent:true,consentNoticeVersion:recipients.consentNoticeVersion,clientRequestId:randomUUID()};
 await student.req('/support/requests','POST',{...request,consent:false},400);
@@ -53,6 +54,16 @@ for(const [i,status] of ['ACKNOWLEDGED','SCHEDULING','COMPLETED'].entries())awai
 assert.equal((await student.req('/support/requests/'+sent.id)).history.length,4);
 assert.equal((await teacher.req('/teacher/classes/demo-class/mood-stats')).today.status,'VISIBLE');const report=await teacher.req('/teacher/classes/demo-class/mood-trends');assert.equal(report.supportScore.status,'PARTIAL');assert.equal(report.alertPriority,'STANDARD');
 const p='/admin/reference-stat-imports';await admin.login('admin@teumsae.test');await admin.req('/auth/mfa/verify','POST',{code:code('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')});await admin.csrf();
+await student.req('/privacy/me/consents/CONVERSATION_PROVIDER','PUT',{noticeVersion:'2026-01',granted:true},503);
+assert.equal((await teacher.req('/teacher/school-calendar')).status,'NOT_CONFIGURED');
+await admin.req('/admin/school','PATCH',{neisOfficeCode:'B10'},400);
+await admin.req('/admin/school','PATCH',{neisOfficeCode:'B10',neisSchoolCode:'1234567'});
+assert.equal((await admin.req('/admin/school')).neisSchoolCode,'1234567');
+const access=await student.req('/privacy/me/requests','POST',{kind:'ACCESS'});
+const exportUrl='/privacy/me/requests/'+access.id+'/export';await student.req(exportUrl,'GET',undefined,404);
+await admin.req('/admin/privacy-requests/'+access.id,'PATCH',{status:'COMPLETED'});
+const exported=await student.req(exportUrl);assert.ok(exported.records.some(r=>r.text==='개인 공간의 합성 일지'));assert.ok(!Object.hasOwn(exported.account,'password_hash'));
+await admin.req(exportUrl,'GET',undefined,404);
 const csv=async (source,v)=>{const f=new FormData();f.append('sourceId',source);f.append('mode','CSV_UPLOAD');f.append('file',new Blob([v],{type:'text/csv'}),'synthetic.csv');return admin.req(p,'POST',f)};
 const header='orgId,sourceId,metricId,regionCode,populationGroup,year,value,unit,status\n';
 const death=header+[2021,2022,2023].flatMap(y=>['KR','11'].map(z=>`101,DT_1B34E11,SUICIDE_RATE,${z},AGE_15_19,${y},${z==='KR'?8:10},PER_100K,AVAILABLE`)).join('\n');
@@ -63,5 +74,14 @@ const invite=await admin.req('/admin/invitations','POST',{role:'STUDENT',classId
 const studentEmail='fresh'+randomUUID()+'@teumsae.test';const newUser=new Client();await newUser.csrf();assert.equal((await newUser.req('/auth/signup','POST',{inviteCode:invite.inviteCode,email:studentEmail,name:'합성 학생',password:'Another-demo!'})).status,'GUARDIAN_PENDING');
 assert.equal((await newUser.req('/auth/login','POST',{email:studentEmail,password:'Another-demo!'},403)).code,'GUARDIAN_PENDING');const waiting=(await admin.req('/admin/guardian-verifications')).items.find(r=>r.name==='합성 학생');await admin.req(`/admin/guardian-verifications/${waiting.id}`,'PATCH',{verified:true});await newUser.login(studentEmail,'Another-demo!');assert.equal((await newUser.req(journal)).note,null);await newUser.req('/support/requests/'+sent.id,'GET',undefined,404);
 assert.equal((await newUser.req(journal+'/drawing','GET',undefined,404)).code,'NOT_FOUND');
+const otherTeacher=new Client(),otherAdmin=new Client(),otherStudent=new Client();
+for(const [cl,em] of [[otherTeacher,'teacher-other@teumsae.test'],[otherAdmin,'admin-other@teumsae.test']]){await cl.login(em);await cl.req('/auth/mfa/verify','POST',{code:code('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')});await cl.csrf();}
+assert.equal((await otherTeacher.req('/teacher/reference-stats')).items.length,0);
+const otherFile=new FormData();otherFile.append('sourceId','DT_1B34E11');otherFile.append('mode','CSV_UPLOAD');otherFile.append('file',new Blob([death.replaceAll(',10,',',3,')]),'other.csv');
+assert.equal((await otherAdmin.req(p,'POST',otherFile)).status,'SUCCEEDED');
+assert.equal((await teacher.req('/teacher/classes/demo-class/mood-trends')).supportScore.total,4);
+await otherTeacher.req('/teacher/classes/demo-class/mood-stats','GET',undefined,404);
+await otherStudent.login('student-other@teumsae.test');await otherStudent.req('/posts/'+post,'GET',undefined,404);await otherStudent.req(exportUrl,'GET',undefined,404);await otherStudent.req(`/chat/sessions/${ch}/messages`,'GET',undefined,404);
+await student.req(`/chat/sessions/${ch}`,'DELETE');assert.equal((await student.req('/chat/sessions')).session,null);await student.req(`/chat/sessions/${ch}/messages`,'GET',undefined,410);
 await student.req('/auth/logout','POST');await student.req('/auth/me','GET',undefined,401);
-console.log('PASS: authentication/MFA, guardian approval, cross-account isolation, mood concurrency, notes and drawing, forum, safety + AI fallback, idempotent consent + inbox, CSV revisions and class report, logout');
+console.log('PASS: identity/CSRF/MFA, school isolation, mood concurrency, notes and drawing, forum, resumable chat + local draft + safety, idempotent support + teacher statuses, privacy export, NEIS config, CSV revisions, classroom report, logout');

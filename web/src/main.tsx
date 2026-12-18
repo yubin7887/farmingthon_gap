@@ -1,4 +1,4 @@
-import React,{useState,type FormEvent} from 'react';
+import React,{useEffect,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter,Link,NavLink,Navigate,Route,Routes,useNavigate} from 'react-router-dom';
 import {QueryClient,QueryClientProvider,useQueryClient} from '@tanstack/react-query';
@@ -35,5 +35,15 @@ function StaffShell({me}:{me:Me & {role:Exclude<Me['role'],'STUDENT'>}}){const q
  {notif&&<Modal title="알림" onClose={()=>sn(false)}><Load query={alerts}>{alerts.data?.items.length?alerts.data.items.map(r=><div className="item-line" key={r.id}><div><strong>{r.kind==='SUPPORT_REQUEST'?'새 상담 요청':'학급 기분 변화 확인'}</strong><p>{time(r.createdAt)} {r.priority==='PRIORITY'?'· 우선 확인':''}</p></div><button className="button small" onClick={()=>a.act(()=>api(`/notifications/${r.id}/read`,'PUT'),()=>{sn(false);n(r.kind==='SUPPORT_REQUEST'?'/requests':'/');},['/notifications'])}>{r.readAt?'보기':'읽고 보기'}</button></div>):<Empty>아직 알림이 없어요.</Empty>}</Load><Feedback message={a.message}/></Modal>}
  </div>;
 }
-function App(){const me=ask<Me>('/auth/me');return <Routes><Route path="/help" element={<HelpPage/>}/><Route path="*" element={me.isPending?<div className="center-status" role="status"><Logo/> 불러오는 중…</div>:me.data?me.data.role==='STUDENT'?<StudentShell me={me.data} key={me.data.id}/>:<StaffShell me={{...me.data,role:me.data.role}} key={me.data.id}/>:me.error instanceof ApiError&&me.error.status===401?<Login/>:<div className="center-status"><Logo/><Feedback message={me.error?.message}/><button className="button" onClick={()=>me.refetch()}>다시 연결</button></div>}/></Routes>}
+function App(){const me=ask<Me>('/auth/me');useEffect(()=>{
+  if(!(me.error instanceof ApiError)||me.error.code!=='STARTING'||me.isFetching)return;
+  const timer=window.setTimeout(()=>void me.refetch(),2000);
+  return ()=>window.clearTimeout(timer);
+ },[me.error,me.isFetching,me.refetch]);
+ useEffect(()=>{
+  const reset=()=>{clearSession();client.clear();window.location.replace('/');};
+  window.addEventListener('teumsae-session-expired',reset);
+  return ()=>window.removeEventListener('teumsae-session-expired',reset);
+ },[]);
+ return <Routes><Route path="/help" element={<HelpPage/>}/><Route path="*" element={me.isPending?<div className="center-status" role="status"><Logo/> 불러오는 중…</div>:me.data?me.data.role==='STUDENT'?<StudentShell me={me.data} key={me.data.id}/>:<StaffShell me={{...me.data,role:me.data.role}} key={me.data.id}/>:me.error instanceof ApiError&&me.error.status===401?<Login/>:<div className="center-status"><Logo/><Feedback message={me.error?.message}/><button className="button" onClick={()=>me.refetch()}>다시 연결</button></div>}/></Routes>}
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><BrowserRouter><App/></BrowserRouter></QueryClientProvider></React.StrictMode>);

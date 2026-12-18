@@ -10,10 +10,17 @@ from pathlib import Path
 from typing import Literal, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from starlette.concurrency import run_in_threadpool
 
-APP = FastAPI(title="틈새 AI 내부 API", version="1.0", docs_url=None, redoc_url=None)
+APP = FastAPI(title="틈새 AI 내부 API", version="1.0", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@APP.exception_handler(RequestValidationError)
+async def private_validation_error(_request, _exc):
+    return JSONResponse(status_code=422, content={"detail":"Invalid input"})
 SIGNALS = [
     "a simple drawing of a person crying, with tears flowing from the eyes and a crying expression",
     "a simple drawing of a group pushing one person who is trying to protect themselves",
@@ -63,6 +70,12 @@ class TextOut(Strict):
     speaker: Speaker
     time: When
     cue: Cue
+    modelVersion: str
+
+
+class EmotionOut(Strict):
+    emotion: Literal["기쁨", "슬픔", "분노", "불안", "당황", "상처", "UNCERTAIN"]
+    score: float | None = Field(ge=0, le=1)
     modelVersion: str
 
 
@@ -181,6 +194,21 @@ def text_analysis(body: TextIn):
         raise HTTPException(503, "Text analysis unavailable") from None
 
 
+@APP.post("/internal/v1/emotion-analysis", response_model=EmotionOut, dependencies=[Depends(authorize)])
+def emotion_analysis(body: TextIn):
+    # Separate from text-analysis: emotion labels are not crisis signals.
+    if os.getenv("KOBERT_EMOTION_ENABLED") != "1":
+        raise HTTPException(503, "Demo emotion model not enabled")
+    if body.source not in ("POST", "COMMENT"):
+        raise HTTPException(422, "Unsupported source")
+    try:
+        from kobert_emotion import infer, MODEL_VERSION
+        emotion, score = infer(body.text)
+        return EmotionOut(emotion=emotion, score=score, modelVersion=MODEL_VERSION)
+    except Exception:
+        raise HTTPException(503, "Emotion analysis unavailable") from None
+
+
 @APP.post("/internal/v1/drawing-analysis", response_model=DrawingOut, dependencies=[Depends(authorize)], openapi_extra={"requestBody":{"required":True,"content":{"image/png":{"schema":{"type":"string","format":"binary"}}}}})
 async def drawing_analysis(request: Request, x_request_id: str = Header(min_length=1, max_length=64)):
     if request.headers.get("content-type") != "image/png":
@@ -222,4 +250,10 @@ def conversation(body: ConversationIn):
 
 if __name__ == "__main__":
     import uvicorn
+    if os.getenv("KOBERT_EMOTION_ENABLED") == "1":
+        try:
+            from kobert_emotion import backend
+            backend()
+        except Exception:
+            print("KoBERT emotion model unavailable; run kobert_emotion.py first.")
     uvicorn.run(APP, host="127.0.0.1", port=8001, access_log=False)
