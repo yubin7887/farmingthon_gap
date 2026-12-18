@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/dist
+**/target
+**/.venv
+**/.env
+demo/ai.local.json
+demo/release.properties
+demo/teumsae.jar
