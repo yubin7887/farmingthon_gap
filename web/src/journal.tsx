@@ -9,7 +9,7 @@ import {SaveIndicator,useAutosave} from './autosave';
 type TextEntry={version:number;text:string};
 type Drawing={version:number};
 type Day={date:string;mood:Mood|null;drawing:Drawing|null;note:TextEntry|null;summary:TextEntry|null};
-type Month={days:{date:string;mood:Mood|null;entryCount:number;activityCount:number}[]};
+type Month={days:{date:string;mood:Mood|null;entryCount:number}[]};
 
 export function Journal(){
  const today=kst(),[params,setParams]=useSearchParams(),requested=params.get('date')??'';
@@ -63,7 +63,7 @@ export function Journal(){
      <div className="cal-head"><button className="icon-button" aria-label="이전 달" onClick={()=>move(-1)}><ChevronLeft/></button><strong>{y}년 {m}월</strong><button className="icon-button" aria-label="다음 달" disabled={month>=today.slice(0,7)} onClick={()=>move(1)}><ChevronRight/></button></div>
      <Load query={q}><div className="calendar">{'일 월 화 수 목 금 토'.split(' ').map(x=><small key={x}>{x}</small>)}{Array.from({length:first},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:count},(_,i)=>{
       const date=month+'-'+String(i+1).padStart(2,'0'),item=q.data?.days.find(x=>x.date===date),mood=moods.find(x=>x[0]===item?.mood);
-      return <button key={date} data-date={date} aria-label={date+(mood?' · '+mood[1]:'')+' · 활동 '+(item?.activityCount??0)+'건'} aria-current={date===today?'date':undefined} disabled={date>today} onClick={()=>changeDate(date)}><span className="calendar-date">{i+1}{mood&&<span className="calendar-emoji" aria-hidden="true">{mood[2]}</span>}</span><span aria-hidden="true" className="calendar-marker">{item?.activityCount||(item?.entryCount&&!mood?'·':'')}</span></button>;
+      return <button key={date} data-date={date} aria-label={date+(mood?' · '+mood[1]:'')} aria-current={date===today?'date':undefined} disabled={date>today} onClick={()=>changeDate(date)}><span className="calendar-date">{i+1}{mood&&<span className="calendar-emoji" aria-hidden="true">{mood[2]}</span>}</span><span aria-hidden="true" className="calendar-marker">{item?.entryCount&&!mood?'·':''}</span></button>;
      })}</div></Load>
     </div>}
    </div>
@@ -81,7 +81,7 @@ function useDayCache(path:string,date:string){
   if(mood!==undefined)client.setQueryData<Month>(monthKey,old=>{
    if(!old)return undefined;
    const day=old.days.find(row=>row.date===date);
-   const next={date,mood,entryCount:(day?.entryCount??0)+Number(!!mood)-Number(!!day?.mood),activityCount:day?.activityCount??0};
+   const next={...day,date,mood,entryCount:(day?.entryCount??0)+Number(!!mood)-Number(!!day?.mood)};
    return {...old,days:day?old.days.map(row=>row.date===date?next:row):[...old.days,next]};
   });
   void client.invalidateQueries({queryKey:monthKey});
