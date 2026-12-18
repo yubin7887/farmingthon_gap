@@ -1,7 +1,8 @@
-import {useEffect} from 'react';
+import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {api,ask,useAction,type Me,type Safety} from './api';
 import {Feedback} from './ui';
+import {SupportConsent} from './support-consent';
 
 export type AnalysisState='DISABLED'|'PENDING'|'READY'|'UNAVAILABLE';
 export const checkInPath='/support/check-in';
@@ -21,11 +22,19 @@ export function AnalysisStatus({state,url,payload,keys,label}:{state:AnalysisSta
   {state==='DISABLED'&&<Link className="inline-link" to="/settings">동의 설정</Link>}<Feedback message={a.message}/>
  </div>;
 }
-export function CheckInOffer(){
+export function CheckInOffer({synthetic}:{synthetic:boolean}){
  const q=ask<{suggested:boolean}>(checkInPath);
- useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible')void q.refetch()};const timer=window.setInterval(refresh,30_000);document.addEventListener('visibilitychange',refresh);return()=>{document.removeEventListener('visibilitychange',refresh);window.clearInterval(timer);};},[q.refetch]);
- if(!q.data?.suggested)return null;
- return <section className="callout" aria-label="나만 보는 도움 제안"><strong>마음이 계속 힘들다면, 믿을 수 있는 어른과 이야기해 보세요.</strong><p>최근 기록을 바탕으로 나에게만 보이는 안내예요. 점수와 기록은 교사에게 자동으로 전달되지 않아요.</p><a className="inline-link" href="tel:1388">청소년상담 1388</a></section>;
+ const [dismissed,setDismissed]=useState(false),[sent,setSent]=useState(false);
+ useEffect(()=>{
+  const refresh=()=>{if(document.visibilityState==='visible')void q.refetch();};
+  const timer=window.setInterval(refresh,synthetic?5000:30_000);
+  document.addEventListener('visibilitychange',refresh);
+  return()=>{document.removeEventListener('visibilitychange',refresh);window.clearInterval(timer);};
+ },[q.refetch,synthetic]);
+ useEffect(()=>{if(q.data?.suggested===false)setDismissed(false);},[q.data?.suggested]);
+ if(sent)return <p className="callout" role="status">선생님께 도움 요청을 보냈어요.</p>;
+ if(!q.data?.suggested||dismissed)return null;
+ return <SupportConsent checkIn synthetic={synthetic} onClose={()=>setDismissed(true)} onSent={()=>setSent(true)}/>;
 }
 export function PrivateSafetyNotice({notice}:{notice:Safety|null}){
  if(!notice)return null;

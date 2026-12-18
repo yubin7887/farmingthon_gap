@@ -46,7 +46,7 @@ export function StudentShell({me}:{me:Me}) {
    </div>
   </header>
   <main id="main" className="content student-content">
-   <CheckInOffer/>
+   <CheckInOffer synthetic={!!me.syntheticClassroom}/>
    <StudentRoutes synthetic={!!me.syntheticClassroom}/>
    <footer className="footer student-footer"><span>© 틈새 · 학교 익명 커뮤니티와 개인 기록장</span></footer>
   </main>

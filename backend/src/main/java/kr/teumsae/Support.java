@@ -74,7 +74,7 @@ class Support {
         if(recipient==null||a.one("select 1 from class_teachers where teacher_id=? and class_id=?",teacher,u.cls())==null)throw error(409,"RECIPIENT_UNAVAILABLE","선택한 교사는 현재 요청을 받을 수 없습니다.");
         var id=id();var now=a.now();a.db.update("insert into support_requests(id,student_id,teacher_id,client_id,payload_hash,message,consent_notice,status,version,created_at,updated_at,urgency) values(?,?,?,?,?,?,?,'SENT',1,?,?,?)",id,u.id(),teacher,client,payload,message,notice,now,now,urgency);
         a.db.update("insert into support_history values(?,'SENT',?)",id,now);
-        if(!simulation)a.db.update("insert into notifications(id,member_id,kind,ref_id,priority,created_at) values(?,?,'SUPPORT_REQUEST',?,?,?)",id(),teacher,id,urgency.equals("QUICK_CHECK")?"PRIORITY":null,now);
+        a.db.update("insert into notifications(id,member_id,kind,ref_id,priority,created_at) values(?,?,'SUPPORT_REQUEST',?,?,?)",id(),teacher,id,urgency.equals("QUICK_CHECK")?"PRIORITY":null,now);
         if(!simulation)a.db.update("insert into mail_outbox(id,request_id,not_before) values(?,?,?)",id(),id,now);
         return view(find(id,u,false),false);
     }

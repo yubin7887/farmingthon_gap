@@ -3,11 +3,18 @@ import {ArrowRight,Send,ShieldCheck} from 'lucide-react';
 import {api,ApiError,ask,id,useAction} from './api';
 import {Empty,Feedback,Load,Modal} from './ui';
 type Recipients={requesterName:string;consentNoticeVersion:string;availableHours:string;alternative:string;items:{id:string;name:string;availableHours:string}[]};
-export function SupportConsent({onClose,onSent,synthetic=false}:{onClose:()=>void;onSent:()=>void;synthetic?:boolean}){const q=ask<Recipients>('/support/recipients');const [teacher,st]=useState(''),[text,sm]=useState(''),[quick,sq]=useState(false),[confirming,sf]=useState(false),[yes,sy]=useState(false),[sealed,sl]=useState(false);const key=useRef(id());const a=useAction();const r=q.data;
+export function SupportConsent({onClose,onSent,synthetic=false,checkIn=false}:{onClose:()=>void;onSent:()=>void;synthetic?:boolean;checkIn?:boolean}){const q=ask<Recipients>('/support/recipients');const [teacher,st]=useState(''),[text,sm]=useState(''),[quick,sq]=useState(false),[confirming,sf]=useState(false),[yes,sy]=useState(false),[sealed,sl]=useState(false);const key=useRef(id());const a=useAction();const r=q.data;
  if(synthetic){
   const recipient=r?.items.find(item=>item.id===teacher)??r?.items[0];
-  return <Modal title="가상 상담 요청" onClose={()=>{if(!a.busy)onClose();}}><Load query={q}>
-  {recipient&&r?<><p>가상 교사 요청함에 예시 요청을 등록해요.</p>{r.items.length>1&&<label>받는 선생님<select value={recipient.id} disabled={a.busy} onChange={e=>{st(e.target.value);key.current=id();}}>{r.items.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}<button type="button" className="button primary" disabled={a.busy} onClick={()=>a.act(()=>api('/support/requests','POST',{teacherId:recipient.id,clientRequestId:key.current}),onSent,['/support/requests'])}>가상 요청 등록</button></>:<Empty>가상 교사가 연결되어 있지 않아요.</Empty>}
+  return <Modal title={checkIn?'선생님께 도움을 요청할까요?':'가상 상담 요청'} onClose={()=>{if(!a.busy)onClose();}}><Load query={q}>
+  {recipient&&r?<>
+   <p>{checkIn?`${recipient.name}에게 이름과 도움 요청을 보내요.`:'가상 교사 요청함에 예시 요청을 등록해요.'}</p>
+   {r.items.length>1&&<label>받는 선생님<select value={recipient.id} disabled={a.busy} onChange={e=>{st(e.target.value);key.current=id();}}>{r.items.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+   <div className="actions end">
+    {checkIn&&<button type="button" className="button" disabled={a.busy} onClick={onClose}>나중에</button>}
+    <button type="button" className="button primary" disabled={a.busy} onClick={()=>a.act(()=>api('/support/requests','POST',{teacherId:recipient.id,clientRequestId:key.current}),onSent,['/support/requests'])}>{checkIn?'도움을 요청하기':'가상 요청 등록'}</button>
+   </div>
+  </>:<Empty>요청을 받을 수 있는 선생님이 없어요.</Empty>}
   </Load><Feedback message={a.message}/></Modal>;
  }
  async function send(){if(!r||!teacher||!text.trim()||!yes||a.busy)return;const request=key.current;sl(true);

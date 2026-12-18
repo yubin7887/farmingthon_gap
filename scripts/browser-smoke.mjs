@@ -55,7 +55,9 @@ try {
 
  const student=await login('student','sample-student');
  await student.getByRole('heading',{name:'익명 커뮤니티',exact:true}).waitFor();
- await student.getByRole('region',{name:'나만 보는 도움 제안'}).waitFor();
+ const offer=student.getByRole('dialog',{name:'선생님께 도움을 요청할까요?'});
+ await offer.getByRole('button',{name:'도움을 요청하기'}).waitFor();
+ await offer.getByRole('button',{name:'나중에'}).click();
  await student.getByRole('button',{name:'내 프로필',exact:true}).click();
  assert.equal(await student.getByRole('navigation',{name:'내 프로필'}).getByRole('link',{name:/상담|도움/}).count(),0);
  assert.equal(await student.getByRole('button',{name:/틈새대화/}).count(),0);

@@ -43,14 +43,23 @@ class Journal {
     @GetMapping("/days/{date}/activities") Object activities(@PathVariable String date,@RequestParam(required=false) String type){if(type!=null&&!Set.of("VIEWED","POSTED","COMMENTED","REACTED").contains(type))throw bad("활동 유형을 확인해 주세요.");return items(community.activities(a.user("STUDENT"),a.date(date),type));}
     @PutMapping("/days/{date}/note") @Transactional Object note(@PathVariable String date,@RequestBody Map<String,Object> in){return saveText(date,in,"NOTE");}
     @PutMapping("/days/{date}/summary") @Transactional Object summary(@PathVariable String date,@RequestBody Map<String,Object> in){return saveText(date,in,"SUMMARY");}
-    private Object saveText(String date,Map<String,Object> in,String k){var u=a.user("STUDENT");var d=a.date(date);var raw=value(in,"text",8000);int expected=version(in);String notice="NOTE".equals(k)?SafetyAi.classify(raw):null;a.lock(u);String state=notice==null&&"NOTE".equals(k)&&a.consent(u.id(),"PRIVATE_NOTE_ANALYSIS")?"PENDING":"DISABLED";int v=save(u,d,k,expected,raw,null,state);return m("text",raw,"version",v,"analysisState",state,"safetyNotice",ai.guidance(notice));}
+    private Object saveText(String date,Map<String,Object> in,String k){
+        var u=a.user("STUDENT");var d=a.date(date);var raw=value(in,"text",8000);int expected=version(in);
+        boolean note="NOTE".equals(k);
+        String notice=note?SafetyAi.classify(raw):null;
+        a.lock(u);
+        boolean analyze=note&&a.consent(u.id(),"PRIVATE_NOTE_ANALYSIS")&&(notice==null||a.presentationMode());
+        String state=analyze?"PENDING":"DISABLED";
+        int v=save(u,d,k,expected,raw,null,state);
+        return m("text",raw,"version",v,"analysisState",state,"safetyNotice",ai.guidance(notice));
+    }
     @GetMapping("/days/{date}/drawing") ResponseEntity<byte[]> image(@PathVariable String date){var r=row(a.user("STUDENT"),a.date(date),"DRAWING");if(!active(r))throw missing();return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(storage.get(r.get("object_key"),r.get("png")));}
     @PutMapping(path="/days/{date}/drawing",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) @Transactional Object drawing(@PathVariable String date,@RequestParam MultipartFile file,@RequestParam int expectedVersion){var u=a.user("STUDENT");var d=a.date(date);var png=canonical(file);a.lock(u);String state=a.consent(u.id(),"DRAWING_IMAGE_ANALYSIS")?"PENDING":"DISABLED";return m("version",save(u,d,"DRAWING",expectedVersion,null,png,state),"analysisState",state,"excludedFromSuggestion",false);}
     @DeleteMapping("/days/{date}/{kind:note|summary|drawing}") @Transactional Object delete(@PathVariable String date,@PathVariable String kind,@RequestBody Map<String,Object> in){var u=a.user("STUDENT");var d=a.date(date);String k=kind.toUpperCase(Locale.ROOT);a.lock(u);var row=row(u,d,k);if(!active(row))throw missing();if(!same(row,"version",version(in)))throw conflict();storage.queue("select object_key from journal where member_id=? and day=? and kind=?",u.id(),d,k);a.db.update("update journal set version=version+1,deleted=true,body=null,png=null,object_key=null,signal=false,analysis_state='DISABLED' where member_id=? and day=? and kind=?",u.id(),d,k);return m("deleted",true);}
     @PostMapping("/days/{date}/analysis-retry") @Transactional Object retry(@PathVariable String date,@RequestBody Map<String,Object> in){
         var u=a.user("STUDENT");var day=a.date(date);String kind=enumValue(in,"source",Set.of("NOTE","DRAWING"));int v=version(in);
         a.lock(u);var record=row(u,day,kind);if(!active(record))throw missing();if(!same(record,"version",v))throw conflict();
-        if(kind.equals("NOTE")&&SafetyAi.classify(s(record,"body"))!=null)throw bad("이 기록은 분석 점수와 별도로 도움 안내를 제공했습니다.");
+        if(!a.presentationMode()&&kind.equals("NOTE")&&SafetyAi.classify(s(record,"body"))!=null)throw bad("이 기록은 분석 점수와 별도로 도움 안내를 제공했습니다.");
         String purpose=kind.equals("DRAWING")?"DRAWING_IMAGE_ANALYSIS":"PRIVATE_NOTE_ANALYSIS";
         if(!a.consent(u.id(),purpose))throw error(403,"CONSENT_REQUIRED","개인정보 설정에서 이 기록의 분석에 동의해 주세요.");
         if(same(record,"analysis_state","PENDING")||same(record,"analysis_state","READY"))return m("analysisState",record.get("analysis_state"));
