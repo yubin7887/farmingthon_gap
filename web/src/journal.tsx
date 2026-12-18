@@ -90,34 +90,24 @@ function useDayCache(path:string,date:string){
 
 function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
  const path=`/journal/days/${data.date}`,patch=useDayCache(path,data.date);
- const [mood,setMood]=useState(data.mood),[moodOpen,setMoodOpen]=useState(!data.mood);
- const moodButton=useRef<HTMLButtonElement>(null),moodOptions=useRef<HTMLDivElement>(null);
- const moveMoodFocus=useRef(false);
+ const [mood,setMood]=useState(data.mood);
  const current=moods.find(([value])=>value===mood);
  const moodSave=useAutosave(async(next:Mood)=>{
   await api(path+'/mood','PUT',{mood:next});
   patch({mood:next});
  });
- function toggleMood(open:boolean){moveMoodFocus.current=true;setMoodOpen(open);}
- function updateMood(next:Mood){setMood(next);moodSave.queue(next);toggleMood(false);}
- useLayoutEffect(()=>{
-  if(!moveMoodFocus.current)return;
-  moveMoodFocus.current=false;
-  const target=moodOpen?moodOptions.current?.querySelector<HTMLInputElement>('input:checked'):moodButton.current;
-  target?.focus({preventScroll:true});
- },[moodOpen]);
+ function updateMood(next:Mood){setMood(next);moodSave.queue(next);}
  return <>
-  <section className="panel journal-mood" aria-labelledby="journal-mood-title">
+  <section className={'journal-mood mood-row'+(current?' has-mood':'')} aria-labelledby="journal-mood-title">
+   <div className="mood-surface" aria-hidden="true"/>
    <div className="mood-header">
-    <div><h2 id="journal-mood-title">이날의 기분</h2><time dateTime={data.date}>{data.date}</time></div>
-    {current&&<button type="button" className="button mood-summary" ref={moodButton} aria-expanded={moodOpen} aria-controls="journal-mood-options" aria-label={moodOpen?'기분 선택 접기':`${current[1]} · 기분 다시 선택`} onClick={()=>toggleMood(!moodOpen)}><span className="mood-summary-emoji" style={{background:current[3]}} aria-hidden="true">{current[2]}</span><span>{current[1]}</span><ChevronDown size={14} aria-hidden="true"/></button>}
+    {current&&<span className="mood-island-emoji" style={{background:current[3]}} aria-label={current[1]} role="img">{current[2]}</span>}
+    <div><h2 id="journal-mood-title">이날의 기분</h2><time dateTime={data.date}><span className="mood-full-date">{data.date}</span><span className="mood-short-date">{data.date.slice(5).replace('-','.')}</span></time></div>
    </div>
-   <div id="journal-mood-options" className={'mood-options'+(moodOpen?' is-open':'')} inert={!moodOpen} aria-hidden={!moodOpen} ref={moodOptions}>
-    <div className="mood-options-inner"><MoodPicker value={mood} onChange={updateMood}/></div>
-   </div>
-   <SaveIndicator {...moodSave}/>
+   <MoodPicker value={mood} onChange={updateMood}/>
   </section>
   <div className="journal-day-content">
+   {moodSave.status.state==='failed'&&<SaveIndicator {...moodSave}/>}
    <div className="journal-day-columns">
     <Panel title="커뮤니티 활동" className="journal-activity"><Activity date={data.date} path={path}/></Panel>
     <Panel title="드로잉" className="journal-drawing"><DrawingPad path={path} drawing={data.drawing} onSaved={drawing=>patch({drawing})}/></Panel>
