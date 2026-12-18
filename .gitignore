@@ -1,0 +1,9 @@
+node_modules/
+dist/
+target/
+.env
+*.mv.db
+*.trace.db
+__pycache__/
+.venv/
+*.log

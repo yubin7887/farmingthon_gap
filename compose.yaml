@@ -1,0 +1,11 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: teumsae
+      POSTGRES_USER: teumsae
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD}
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['teumsae-data:/var/lib/postgresql/data']
+volumes:
+  teumsae-data:

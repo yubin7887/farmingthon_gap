@@ -1,0 +1,60 @@
+package kr.teumsae;
+
+import java.time.*;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import static kr.teumsae.Api.*;
+import static kr.teumsae.Community.stamp;
+
+@RestController @RequestMapping("/api/v1")
+class Support {
+    static final List<String> STATES=List.of("SENT","ACKNOWLEDGED","SCHEDULING","COMPLETED");
+    final Api a; final Limits limits; final boolean drawingScoring;
+    Support(Api a,Limits l,@Value("${app.drawing-scoring:false}") boolean ds){this.a=a;limits=l;drawingScoring=ds;}
+    @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' and m.totp_secret is not null order by m.name",u.school(),u.cls()).stream().map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
+    @GetMapping("/support/suggestion") Object suggestion(){var u=a.user("STUDENT");var d=a.today();boolean eligible=score(u.id(),d)>=3 && a.one("select 1 from suggestion_dismissals where member_id=? and day=?",u.id(),d)==null;return m("eligible",eligible,"suggestionId",eligible?d.toString():null);}
+    @PostMapping("/support/suggestion/dismissals") @Transactional Object dismiss(@RequestBody Map<String,Object> in){var u=a.user("STUDENT");if(!value(in,"suggestionId",20).equals(a.today().toString()))throw bad("현재 상담 제안을 새로 확인해 주세요.");a.lock(u);if(a.one("select 1 from suggestion_dismissals where member_id=? and day=?",u.id(),a.today())==null)a.db.update("insert into suggestion_dismissals values (?,?)",u.id(),a.today());return m("dismissed",true);}
+    int score(String id,LocalDate until){
+        var from=until.minusDays(6);var feelings=new HashSet<LocalDate>();var text=new HashSet<LocalDate>();var drawings=new HashSet<LocalDate>();
+        for(var r:a.db.queryForList("select day from moods where member_id=? and day between ? and ? and mood in ('WORRIED','SAD')",id,from,until))feelings.add(LocalDate.parse(s(r,"day")));
+        boolean note=a.consent(id,"PRIVATE_NOTE_ANALYSIS"),draw=drawingScoring&&a.consent(id,"DRAWING_IMAGE_ANALYSIS");
+        if(note||draw)for(var r:a.db.queryForList("select day,kind,excluded from journal where member_id=? and day between ? and ? and not deleted and signal=true and analysis_state='READY'",id,from,until)){
+            var d=LocalDate.parse(s(r,"day"));if(note&&same(r,"kind","NOTE"))text.add(d);if(draw&&same(r,"kind","DRAWING")&&!b(r,"excluded"))drawings.add(d);}
+        var first=from.atStartOfDay(KST).toOffsetDateTime();var last=until.plusDays(1).atStartOfDay(KST).toOffsetDateTime();
+        if(a.consent(id,"COMMUNITY_TEXT_ANALYSIS"))for(var r:a.db.queryForList("select created_at from posts where author_id=? and signal and not deleted and not hidden and created_at>=? and created_at<? union all select c.created_at from comments c join posts p on p.id=c.post_id where c.author_id=? and c.signal and not c.deleted and not p.deleted and not p.hidden and c.created_at>=? and c.created_at<?",id,first,last,id,first,last))text.add(stamp(r.get("created_at")).toLocalDate());
+        for(var r:a.db.queryForList("select c.created_at from chat_messages c join chat_sessions s on s.id=c.session_id where s.member_id=? and c.signal and c.created_at>=? and c.created_at<?",id,first,last))text.add(stamp(r.get("created_at")).toLocalDate());
+        int sum=0;for(var d=from;!d.isAfter(until);d=d.plusDays(1))sum+=Math.min(2,(feelings.contains(d)?1:0)+(text.contains(d)?1:0)+(drawings.contains(d)?1:0));return sum;
+    }
+    @PostMapping("/support/requests") @Transactional Object send(@RequestBody Map<String,Object> in){
+        var u=a.user("STUDENT");String client=client(in,"clientRequestId"),teacher=value(in,"teacherId",36),message=value(in,"message",4000),notice=value(in,"consentNoticeVersion",30);
+        if(!Boolean.TRUE.equals(in.get("consent")))throw error(400,"CONSENT_REQUIRED","전송 동의를 확인해 주세요.");
+        String payload=hash(teacher+"\u0000"+notice+"\u0000"+message);a.lock(u);var existing=a.one("select * from support_requests where student_id=? and client_id=?",u.id(),client);
+        if(existing!=null){if(!same(existing,"payload_hash",payload))throw error(409,"IDEMPOTENCY_CONFLICT","같은 요청 ID에 다른 전송 내용이 있습니다.");return view(existing,false);}
+        limits.take("support:"+u.id(),12,3600);
+        if(!NOTICE.equals(notice))throw error(400,"CONSENT_REQUIRED","최신 안내를 다시 확인해 주세요.");
+        if(a.one("select m.id from members m join class_teachers t on t.teacher_id=m.id where m.id=? and m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' and m.totp_secret is not null",teacher,u.school(),u.cls())==null)throw error(409,"RECIPIENT_UNAVAILABLE","선택한 교사는 현재 요청을 받을 수 없습니다.");
+        var id=id();var now=a.now();a.db.update("insert into support_requests values(?,?,?,?,?,?,?,'SENT',1,?,?)",id,u.id(),teacher,client,payload,message,notice,now,now);
+        a.db.update("insert into support_history values(?,'SENT',?)",id,now);
+        a.db.update("insert into notifications(id,member_id,kind,ref_id,created_at) values(?,?,'SUPPORT_REQUEST',?,?)",id(),teacher,id,now);
+        a.db.update("insert into mail_outbox(id,request_id,not_before) values(?,?,?)",id(),id,now);
+        return view(find(id,u,false),false);
+    }
+    @GetMapping("/support/requests") Object studentRequests(@RequestParam(defaultValue="0") String cursor){return list(a.user("STUDENT"),false,cursor(cursor));}
+    @GetMapping("/support/requests/{requestId}") Object studentRequest(@PathVariable String requestId){return view(find(requestId,a.user("STUDENT"),false),false);}
+    @GetMapping("/support/requests/by-client-id/{clientRequestId}") Object byClient(@PathVariable String clientRequestId){var u=a.user("STUDENT");var r=a.one("select * from support_requests where student_id=? and client_id=?",u.id(),clientRequestId);if(r==null)throw missing();return view(r,false);}
+    @GetMapping("/teacher/requests") Object teacherRequests(@RequestParam(defaultValue="0") String cursor){return list(a.user("TEACHER"),true,cursor(cursor));}
+    @GetMapping("/teacher/requests/{requestId}") Object teacherRequest(@PathVariable String requestId){return view(find(requestId,a.user("TEACHER"),true),true);}
+    @PatchMapping("/teacher/requests/{requestId}/status") @Transactional Object status(@PathVariable String requestId,@RequestBody Map<String,Object> in){
+        var u=a.user("TEACHER");var r=find(requestId,u,true);String state=enumValue(in,"status",Set.copyOf(STATES));int v=version(in);
+        if(!same(r,"version",v))throw conflict();if(STATES.indexOf(state)!=STATES.indexOf(s(r,"status"))+1)throw bad("상태는 표시된 순서대로만 변경할 수 있습니다.");var now=a.now();
+        if(a.db.update("update support_requests set status=?,updated_at=?,version=version+1 where id=? and teacher_id=? and version=?",state,now,requestId,u.id(),v)==0)throw conflict();
+        a.db.update("insert into support_history values(?,?,?)",requestId,state,now);return view(find(requestId,u,true),true);
+    }
+    Map<String,Object> find(String id,Member u,boolean teacher){var r=a.one("select * from support_requests where id=? and "+(teacher?"teacher_id":"student_id")+"=?",id,u.id());if(r==null)throw missing();return r;}
+    Object list(Member u,boolean teacher,int off){return page(a.db.queryForList("select * from support_requests where "+(teacher?"teacher_id":"student_id")+"=? order by created_at desc,id limit 31 offset ?",u.id(),off).stream().map(r->view(r,teacher)).toList(),off);}
+    Object view(Map<String,Object> r,boolean teacher){var id=s(r,"id");var other=a.one("select name from members where id=?",r.get(teacher?"student_id":"teacher_id"));return m("id",id,teacher?"studentName":"teacherName",other.get("name"),"message",r.get("message"),"status",r.get("status"),"version",r.get("version"),"createdAt",stamp(r.get("created_at")),"updatedAt",stamp(r.get("updated_at")),"history",a.db.queryForList("select * from support_history where request_id=? order by occurred_at",id).stream().map(x->m("status",x.get("status"),"at",stamp(x.get("occurred_at")))).toList());}
+    @GetMapping("/notifications") Object notifications(@RequestParam(defaultValue="0") String cursor){var u=a.user();int off=cursor(cursor);return page(a.db.queryForList("select * from notifications where member_id=? order by created_at desc,id limit 31 offset ?",u.id(),off).stream().map(r->m("id",r.get("id"),"kind",r.get("kind"),"referenceId",r.get("ref_id"),"priority",r.get("priority"),"readAt",stamp(r.get("read_at")),"createdAt",stamp(r.get("created_at")))).toList(),off);}
+    @PutMapping("/notifications/{notificationId}/read") Object read(@PathVariable String notificationId){var u=a.user();if(a.db.update("update notifications set read_at=coalesce(read_at,?) where id=? and member_id=?",a.now(),notificationId,u.id())==0)throw missing();return m("read",true);}
+}

@@ -1,0 +1,16 @@
+# 같은 출처로 프론트와 API를 제공하는 운영 예시. 자체 학교 도메인으로 변경.
+{$TEUMSAE_DOMAIN} {
+    handle /api/v1/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        root * {$WEB_DIST}
+        try_files {path} /index.html
+        header {
+            X-Content-Type-Options nosniff
+            Referrer-Policy no-referrer
+            Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+        }
+        file_server
+    }
+}

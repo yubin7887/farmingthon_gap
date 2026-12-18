@@ -1,0 +1,3 @@
+spring:
+  datasource:
+    url: ${DEMO_DB:jdbc:h2:mem:teumsae;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=DAY,AT;DB_CLOSE_DELAY=-1}
