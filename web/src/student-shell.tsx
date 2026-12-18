@@ -1,0 +1,69 @@
+import {useEffect,useRef,useState} from 'react';
+import {ArrowLeftRight,BookOpen,ChevronDown,Compass,LogOut,MessageCircle,Settings,ShieldCheck} from 'lucide-react';
+import {Link,Navigate,Route,Routes,useLocation} from 'react-router-dom';
+import {useQueryClient} from '@tanstack/react-query';
+import {api,clearSession,type Me,useAction} from './api';
+import {Community,PostDetail} from './community';
+import {Journal} from './journal';
+import {ChatPage} from './chat';
+import {SettingsPage,SupportPage} from './student';
+import {Feedback,Heading,Logo,Panel} from './ui';
+import bird from './assets/teumsae-bird.svg';
+
+export function StudentShell({me}:{me:Me}) {
+ const query=useQueryClient(),location=useLocation(),a=useAction();
+ const [open,setOpen]=useState(false);
+ const profile=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
+ const inJournal=location.pathname==='/journal';
+ const inChat=location.pathname==='/chat';
+ useEffect(()=>setOpen(false),[location.key]);
+ useEffect(()=>{
+  if(!open)return;
+  const outside=(e:PointerEvent)=>{if(!profile.current?.contains(e.target as Node))setOpen(false);};
+  const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setOpen(false);trigger.current?.focus();}};
+  document.addEventListener('pointerdown',outside);
+  document.addEventListener('keydown',escape);
+  return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+ },[open]);
+ function logout(){void a.act(()=>api('/auth/logout','POST'),()=>{clearSession();query.clear();window.location.replace('/');});}
+ return <div className="student-app">
+  <a href="#main" className="skip">본문으로</a>
+  <header className="topbar student-topbar">
+   <div className="student-header-inner">
+    <Logo/>
+    <span className="student-school">{me.schoolName}</span>
+    <div className="top-actions">
+     <Link className="button student-switch" to={inJournal?'/':'/journal'}><ArrowLeftRight size={17} aria-hidden="true"/>{inJournal?'커뮤니티':'기록장'}</Link>
+     <div className="student-profile" ref={profile} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
+      <button className="profile-button" type="button" ref={trigger} onClick={()=>setOpen(v=>!v)} aria-label="내 프로필" aria-expanded={open} aria-controls="student-profile-links"><span className="avatar" aria-hidden="true">{me.name.slice(0,1)}</span><span className="profile-name">{me.name}</span><ChevronDown size={14} aria-hidden="true"/></button>
+      <div className="profile-links" id="student-profile-links" hidden={!open}>
+       <p className="profile-identity">{me.name}<small>{me.schoolName}</small></p>
+       <nav aria-label="내 프로필"><Link to="/settings"><Settings size={17}/> 내 설정</Link><Link to="/guide"><Compass size={17}/> 서비스 이용 가이드</Link></nav>
+       <button type="button" onClick={logout} disabled={a.busy}><LogOut size={17}/> 로그아웃</button>
+       <Feedback message={a.message}/>
+      </div>
+     </div>
+    </div>
+   </div>
+  </header>
+  <main id="main" className="content student-content">
+   <Routes>
+    <Route index element={<Community/>}/><Route path="posts/:id" element={<PostDetail/>}/>
+    <Route path="journal" element={<Journal/>}/><Route path="chat" element={<ChatPage/>}/>
+    <Route path="settings" element={<SettingsPage/>}/><Route path="guide" element={<StudentGuide/>}/>
+    <Route path="support" element={<SupportPage/>}/><Route path="*" element={<Navigate to="/" replace/>}/>
+   </Routes>
+   <footer className="footer student-footer"><span>© 틈새 · 학교 익명 커뮤니티와 개인 기록장</span></footer>
+  </main>
+  {!inChat&&<Link to="/chat" className="bird-launcher" aria-label="틈새와 틈새대화"><img src={bird} alt="" width="48" height="48"/><span className="bird-tooltip" aria-hidden="true">틈새와 틈새대화</span></Link>}
+ </div>;
+}
+
+function StudentGuide(){return <>
+ <Heading kicker="TEUMSAE GUIDE" title="서비스 이용 가이드" description="우리 학교 이야기와 나의 기록, 이렇게 이용해요."/>
+ <div className="stack">
+  <Panel title="익명 커뮤니티" icon={<MessageCircle size={19}/>}><p>글과 댓글에 이름은 표시되지 않지만, 같은 학교 구성원에게 공개돼요. 글에 실명이나 연락처를 쓰지 마세요. 내 글과 댓글을 수정·삭제하거나, 다른 글을 신고하고 작성자를 차단할 수 있어요.</p></Panel>
+  <Panel title="개인 기록장" icon={<BookOpen size={19}/>}><p>날짜를 고르면 기분과 그림, 커뮤니티 활동을 한곳에서 확인할 수 있어요. 기록장 내용은 다른 학생이나 교사 화면에 공개되지 않아요. 기분 응답은 개인을 알아볼 수 없도록 학급 단위 통계로 사용될 수 있어요.</p></Panel>
+  <Panel title="데이터 이용 및 개인정보" icon={<ShieldCheck size={19}/>}><p>게시글·댓글, 개인 일지, 그림의 선택적 분석은 항목별 동의를 받아요. 동의한 내용의 분석 결과는 도움 안내 등에 쓰일 수 있어요. 글, 일지, 대화 내용에 따라 즉시 이용할 수 있는 안전 안내가 표시될 수 있어요.</p><p>틈새와 틈새대화는 AI로 답변해요. 대화는 진단이나 긴급 대응을 대신하지 않아요.</p><Link className="inline-link" to="/settings">동의 및 개인정보 관리</Link></Panel>
+ </div>
+ </>;}
