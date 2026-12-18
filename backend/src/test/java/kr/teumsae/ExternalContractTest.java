@@ -21,10 +21,29 @@ class ExternalContractTest {
         var spec=StatImports.SOURCES.get(source);
         var ok=importer.parseKosis(source,spec,cfg,json.readTree("["+row+"]"));
         assertEquals(0,ok.getFirst().value().intValueExact());
+        assertEquals(0,importer.parseKosis(source,spec,cfg,json.readTree("["+row.replace("\"Y\"","\"A\"")+"]")).getFirst().value().intValueExact());
+        assertThrows(StatImports.ImportError.class,()->importer.parseKosis(source,spec,cfg,json.readTree("["+row.replace("\"Y\"","\"M\"")+"]")));
         assertEquals("SUPPRESSED",importer.parseKosis(source,spec,cfg,json.readTree("["+row.replace("\"0\"","\"x\"")+"]")).getFirst().status());
         assertThrows(StatImports.ImportError.class,()->importer.parseKosis(source,spec,cfg,json.readTree("["+row.replace("TOTAL","OTHER")+"]")));
         assertThrows(StatImports.ImportError.class,()->importer.parseKosis(source,spec,cfg,json.readTree("["+row.replace("2022","2020")+"]")));
         assertThrows(StatImports.ImportError.class,()->StatImports.validateConfig(cfg,Map.of("itmId","item")));
+    }
+    @Test void kosisAnnualStaffMayOmitThePerPopulationUnit()throws Exception{
+        var a=new Api(null,Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"),Api.KST));
+        var importer=new StatImports(a,null,null,json);
+        var source=StatImports.STAFF;
+        var cfg=json.readTree("""
+            {"outputItem":"T001","outputUnit":"명","regionField":"C1","regions":{"A01":"KR"},
+             "query":{"startPrdDe":"2023","endPrdDe":"2025"},"fixed":{"C2":"B0401"}}
+            """);
+        var response="""
+            [{"ORG_ID":"117","TBL_ID":"DT_920023_A011","C1":"A01","C2":"B0401",
+              "ITM_ID":"T001","PRD_SE":"A","PRD_DE":"2025","DT":"62.9"}]
+            """;
+        var spec=StatImports.SOURCES.get(source);
+        assertEquals("PER_100K",importer.parseKosis(source,spec,cfg,json.readTree(response)).getFirst().unit());
+        assertThrows(StatImports.ImportError.class,()->importer.parseKosis(source,spec,cfg,
+            json.readTree(response.replace("\"PRD_SE\"","\"UNIT_NM\":\"%\",\"PRD_SE\""))));
     }
     @Test void neisScopeAndEmptyStates()throws Exception{
         var v=json.readTree("""

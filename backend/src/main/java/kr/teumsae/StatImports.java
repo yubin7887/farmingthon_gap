@@ -88,7 +88,15 @@ class StatImports {
         if(data==null||!data.isArray()||data.isEmpty()||data.size()>12000)throw new ImportError("KOSIS에서 유효한 자료를 반환하지 않았습니다. 키, 호출한도, 연도 또는 조회조건을 확인해 주세요.");
         List<Row> rows=new ArrayList<>();String regionField=cfg.path("regionField").asText();String from=cfg.path("query").path("startPrdDe").asText(),to=cfg.path("query").path("endPrdDe").asText();
         for(var row:data){
-            if(!source.equals(row.path("TBL_ID").asText())||!spec.org.equals(row.path("ORG_ID").asText())||!cfg.path("outputItem").asText().equals(row.path("ITM_ID").asText())||!cfg.path("outputUnit").asText().equals(row.path("UNIT_NM").asText())||!"Y".equals(row.path("PRD_SE").asText()))throw new ImportError("KOSIS 항목·표·단위·주기가 설정과 다릅니다.");
+            String period=row.path("PRD_SE").asText();
+            String expectedUnit=cfg.path("outputUnit").asText(), reportedUnit=row.path("UNIT_NM").asText("");
+            // The annual staffing rows omit the unit on the two per-100,000 child categories.
+            boolean staffingUnitOmitted=source.equals(STAFF)&&reportedUnit.isEmpty()&&expectedUnit.equals("명")
+                && Set.of("B0401","B0402").contains(row.path("C2").asText());
+            if(!source.equals(row.path("TBL_ID").asText())||!spec.org.equals(row.path("ORG_ID").asText())
+                ||!cfg.path("outputItem").asText().equals(row.path("ITM_ID").asText())
+                ||!(expectedUnit.equals(reportedUnit)||staffingUnitOmitted)||!(period.equals("A")||period.equals("Y")))
+                throw new ImportError("KOSIS 항목·표·단위·주기가 설정과 다릅니다.");
             String year=row.path("PRD_DE").asText();if(!year.matches("\\d{4}")||year.compareTo(from)<0||year.compareTo(to)>0)throw new ImportError("KOSIS 응답 연도가 설정과 다릅니다.");
             String population=spec.population;String institutionField=cfg.path("institutionField").asText();
             if(source.equals(USE)&&!institutionField.isBlank()){
