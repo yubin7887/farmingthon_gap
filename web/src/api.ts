@@ -14,10 +14,12 @@ export class ApiError extends Error{constructor(public status:number,public code
 const base='/api/v1';let csrf:Promise<string>|undefined;let privateRequests=new AbortController();
 export function clearSession(){csrf=undefined;privateRequests.abort();privateRequests=new AbortController();}
 function headers(){if(!csrf)csrf=fetch(base+'/auth/csrf',{cache:'no-store',credentials:'same-origin',signal:privateRequests.signal}).then(async r=>{if(!r.ok)throw new Error('요청 보안 토큰을 가져오지 못했어요.');return (await r.json()).token as string}).catch(e=>{csrf=undefined;throw e});return csrf;}
-export async function api<T=unknown>(path:string,method='GET',data?:object,signal?:AbortSignal):Promise<T>{
- const h=new Headers();const form=data instanceof FormData;if(data&&!form)h.set('Content-Type','application/json');if(method!=='GET')h.set('X-CSRF-TOKEN',await headers());
- const res=await fetch(base+path,{method,headers:h,body:data?form?data:JSON.stringify(data):undefined,credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([signal,privateRequests.signal]):privateRequests.signal});
- if(!res.ok){const err=await res.json().catch(()=>({}));throw new ApiError(res.status,err.code??'HTTP_ERROR',err.message??'연결 상태를 확인하고 다시 시도해 주세요.');}
+export async function api<T=unknown>(path:string,method='GET',data?:object,signal?:AbortSignal,refresh=true):Promise<T>{
+ const requests=privateRequests.signal;const h=new Headers();const form=data instanceof FormData;if(data&&!form)h.set('Content-Type','application/json');if(method!=='GET')h.set('X-CSRF-TOKEN',await headers());
+ const res=await fetch(base+path,{method,headers:h,body:data?form?data:JSON.stringify(data):undefined,credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([signal,requests]):requests});
+ if(!res.ok){const err=await res.json().catch(()=>({}));if(refresh&&method!=='GET'&&err.code==='CSRF_INVALID'&&!requests.aborted){csrf=undefined;return api<T>(path,method,data,signal,false);}
+ if(res.status===401&&!path.startsWith('/auth/')&&!requests.aborted)window.dispatchEvent(new Event('teumsae-session-expired'));
+ throw new ApiError(res.status,err.code??'HTTP_ERROR',err.message??'연결 상태를 확인하고 다시 시도해 주세요.');}
  if(['/auth/login','/auth/logout','/auth/mfa/verify'].includes(path))csrf=undefined;
  return res.status===204?null as T:res.json();
 }
@@ -26,6 +28,6 @@ export function useAction(){const q=useQueryClient();const [message,setMessage]=
  async function act<T>(fn:()=>Promise<T>,done?:(r:T)=>void,keys:string[]=[]){setMessage('');try{const result=await mutation.mutateAsync(fn) as T;done?.(result);await Promise.all(keys.map(k=>q.invalidateQueries({queryKey:[k]})));return true;}catch(e){setMessage(e instanceof Error?e.message:'처리하지 못했어요.');return false;}}
  return {act,busy:mutation.isPending,message,setMessage};}
 export const id=()=>crypto.randomUUID();
-export function kst(d=new Date()){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
+export function kst(d=new Date()){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}`;}
 export function time(d:string){return new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Seoul'}).format(new Date(d));}
 export function relative(v:string){const minutes=Math.floor((Date.now()-Date.parse(v))/60000);return minutes<1?'방금 전':minutes<60?`${minutes}분 전`:minutes<1440?`${Math.floor(minutes/60)}시간 전`:time(v);}

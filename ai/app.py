@@ -10,10 +10,17 @@ from pathlib import Path
 from typing import Literal, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from starlette.concurrency import run_in_threadpool
 
-APP = FastAPI(title="틈새 AI 내부 API", version="1.0", docs_url=None, redoc_url=None)
+APP = FastAPI(title="틈새 AI 내부 API", version="1.0", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@APP.exception_handler(RequestValidationError)
+async def private_validation_error(_request, _exc):
+    return JSONResponse(status_code=422, content={"detail":"Invalid input"})
 SIGNALS = [
     "a simple drawing of a person crying, with tears flowing from the eyes and a crying expression",
     "a simple drawing of a group pushing one person who is trying to protect themselves",

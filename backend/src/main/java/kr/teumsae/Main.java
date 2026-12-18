@@ -26,6 +26,9 @@ public class Main {
             .logout(l->l.disable()).requestCache(c->c.disable())
             .authorizeHttpRequests(a->a.requestMatchers("/api/v1/auth/csrf","/api/v1/auth/login","/api/v1/auth/signup","/api/v1/auth/mfa/**","/api/v1/auth/password-reset/**","/api/v1/help/resources").permitAll().anyRequest().authenticated())
             .exceptionHandling(e->e.authenticationEntryPoint((q,r,x)->Api.securityError(q,r,401,"UNAUTHENTICATED","로그인이 필요합니다."))
-                .accessDeniedHandler((q,r,x)->Api.securityError(q,r,403,"FORBIDDEN","권한 또는 요청 보안 토큰을 확인해 주세요."))).build();
+                .accessDeniedHandler((q,r,x)->{
+                    if(x instanceof CsrfException)Api.securityError(q,r,403,"CSRF_INVALID","요청 보안 토큰을 다시 발급받아 주세요.");
+                    else Api.securityError(q,r,403,"FORBIDDEN","이 작업을 할 권한이 없습니다.");
+                })).build();
     }
 }

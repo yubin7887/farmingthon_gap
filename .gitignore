@@ -6,4 +6,5 @@ target/
 *.trace.db
 __pycache__/
 .venv/
+demo/release.properties
 *.log

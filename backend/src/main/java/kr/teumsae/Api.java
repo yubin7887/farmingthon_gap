@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 class Api {
     static final ZoneId KST=ZoneId.of("Asia/Seoul");
     static final String NOTICE="2026-01", GUIDANCE="2026-01";
-    static final Set<String> MOODS=Set.of("JOY","CALM","WORRIED","SAD","EXCITED"), PURPOSES=Set.of("DRAWING_IMAGE_ANALYSIS","PRIVATE_NOTE_ANALYSIS","COMMUNITY_TEXT_ANALYSIS");
+    static final Set<String> MOODS=Set.of("JOY","CALM","WORRIED","SAD","EXCITED"), PURPOSES=Set.of("DRAWING_IMAGE_ANALYSIS","PRIVATE_NOTE_ANALYSIS","COMMUNITY_TEXT_ANALYSIS",Chat.PURPOSE);
     static final SecureRandom RANDOM=new SecureRandom();
     final JdbcTemplate db; final Clock clock;
     Api(JdbcTemplate db, Clock clock){this.db=db;this.clock=clock;}
@@ -29,8 +29,9 @@ class Api {
         var m=new Member(s(r,"id"),s(r,"school_id"),s(r,"class_id"),s(r,"name"),s(r,"role"),n(r,"auth_epoch"));
         if(roles.length>0 && !Arrays.asList(roles).contains(m.role))throw forbidden(); return m;
     }
-    void lock(Member m){ db.queryForList("select id from members where id=? for update",m.id); }
-    boolean consent(String id,String purpose){return one("select 1 from consents where member_id=? and purpose=? and granted=true and notice=?",id,purpose,NOTICE)!=null;}
+    void lock(Member m){var r=one("select auth_epoch,enabled,approved,guardian from members where id=? for update",m.id);if(r==null||!same(r,"auth_epoch",m.epoch)||!b(r,"enabled")||!b(r,"approved")||same(r,"guardian","PENDING"))throw error(401,"UNAUTHENTICATED","다시 로그인해 주세요.");}
+    boolean consent(String id,String purpose){return consent(id,purpose,NOTICE);}
+    boolean consent(String id,String purpose,String notice){return one("select 1 from consents where member_id=? and purpose=? and granted=true and notice=?",id,purpose,notice)!=null;}
     Map<String,Object> one(String q,Object...args){var out=db.queryForList(q,args);return out.isEmpty()?null:out.getFirst();}
     OffsetDateTime now(){return clock.instant().atZone(KST).toOffsetDateTime();} LocalDate today(){return LocalDate.now(clock.withZone(KST));}
     LocalDate date(String v){try{var d=LocalDate.parse(v);if(d.isAfter(today()) || d.isBefore(LocalDate.of(2000,1,1)))throw new IllegalArgumentException();return d;}catch(Exception e){throw bad("기록 날짜를 확인해 주세요.");}}
@@ -63,6 +64,7 @@ class Errors {
     @ExceptionHandler(Api.ApiError.class) ResponseEntity<?> api(Api.ApiError e){return ResponseEntity.status(e.status).body(Api.m("code",e.code,"message",e.getMessage(),"requestId",Api.id()));}
     @ExceptionHandler({org.springframework.web.bind.ServletRequestBindingException.class,org.springframework.http.converter.HttpMessageNotReadableException.class,org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,org.springframework.web.multipart.MultipartException.class})
     ResponseEntity<?> input(Exception e){return api(Api.bad("요청 형식 또는 파일 크기를 확인해 주세요."));}
+    @ExceptionHandler({org.springframework.web.servlet.NoHandlerFoundException.class,org.springframework.web.servlet.resource.NoResourceFoundException.class}) ResponseEntity<?> notFound(Exception e){return api(Api.missing());}
     @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class) ResponseEntity<?> duplicate(Exception e){return api(Api.error(409,"ALREADY_EXISTS","이미 등록된 항목입니다."));}
     @ExceptionHandler(Exception.class) ResponseEntity<?> unexpected(Exception e){org.slf4j.LoggerFactory.getLogger(Errors.class).warn("Request failed: {}",e.getClass().getSimpleName());return api(Api.error(500,"SERVER_ERROR","잠시 후 다시 시도해 주세요."));}
 }

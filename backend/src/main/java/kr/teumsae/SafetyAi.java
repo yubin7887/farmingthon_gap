@@ -17,16 +17,17 @@ class SafetyAi {
     static final String IMMEDIATE="IMMEDIATE_GUIDANCE", CHECK="CHECK_IN";
     static final String FALLBACK="지금은 AI 답변을 만들 수 없어요. 적어 준 내용이 중요하지 않다는 뜻은 아니에요. 혼자 감당하기 어렵다면 도움 안내를 열거나 신뢰할 수 있는 어른에게 말을 걸어 보세요.";
     static final Pattern HARM=Pattern.compile("자살|자해|죽고\\s*싶|죽을\\s*거|죽으려고|목숨을\\s*(끊|버)|생을\\s*끝내|스스로\\s*해치"), DIRECT=Pattern.compile("죽고\\s*싶|죽을\\s*거|죽으려고|(?:자살|자해)(?:을|를)?\\s*(?:하고\\s*싶|할\\s*거|하겠|하려고|할래)|목숨을\\s*(?:끊고\\s*싶|끊을)|생을\\s*끝내고\\s*싶|스스로\\s*해치고\\s*싶"), DISTRESS=Pattern.compile("너무\\s*(?:힘들|괴롭|우울|불안|외로)|버티기\\s*(?:어렵|힘들)|감당(?:하기|이)\\s*(?:어렵|힘들)"), OTHER=Pattern.compile("(?:친구|동생|언니|오빠|형|그 사람|주인공|등장인물)(?:가|이|은|는)|(?:라고|다고)\\s*(?:했|말|썼)|인용문"), PAST=Pattern.compile("(?:예전|작년|과거|지난\\s*해|어릴\\s*때|어제).*(?:었|았|했고|했다)|싶었(?:다|어)|했었(?:다|어)|고\\s*싶지\\s*않|할\\s*생각(?:이|은)?\\s*없|하지\\s*않"), FIRST=Pattern.compile("(?:^|\\s)(?:나|저)(?:는|도|가|한테)|내가|제가"), CURRENT=Pattern.compile("지금|오늘|당장|곧|이제");
-    private final Api a; private final ObjectMapper mapper; private final String url,secret;
+    private final Api a; private final ObjectMapper mapper; private final String url,secret; final String providerNotice;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    SafetyAi(Api a,ObjectMapper mapper,@Value("${app.ai-url:}") String url,@Value("${app.ai-token:}") String secret){this.a=a;this.mapper=mapper;this.url=url.replaceAll("/+$","");this.secret=secret;}
+    SafetyAi(Api a,ObjectMapper mapper,@Value("${app.ai-url:}") String url,@Value("${app.ai-token:}") String secret,@Value("${app.ai-provider-notice:}") String providerNotice){this.a=a;this.mapper=mapper;this.url=url.replaceAll("/+$","");this.secret=secret;this.providerNotice=providerNotice.strip();}
+    String providerNoticeVersion(){return "p-"+hash(NOTICE+"\n"+providerNotice).substring(0,24);}
+    boolean conversationEnabled(){return !providerNotice.isBlank()&&!url.isBlank()&&secret.length()>=32;}
     static String classify(String raw){
         String text=Normalizer.normalize(raw,Normalizer.Form.NFKC).replaceAll("[\\p{Cf}]","");
         boolean ambiguous=false;
-        for(String line:text.split("[\\n.!?]+|(?:하지만|그런데)")){
+        for(String line:text.replaceAll("\\\"[^\\\"]*\\\"|‘[^’]*’|“[^”]*”|「[^」]*」|『[^』]*』|(?<![A-Za-z])'[^']*'", " ").split("[\\n.!?,]+|(?:하지만|그런데|지만(?=\\s)|는데(?=\\s))")){
             if(!HARM.matcher(line).find())continue;
-            var clean=line.replaceAll("\"[^\"]*\"|‘[^’]*’|“[^”]*”|「[^」]*」", "");
-            if(!HARM.matcher(clean).find())continue;
+            var clean=line;
             if(OTHER.matcher(clean).find() && !FIRST.matcher(clean).find())continue;
             if(PAST.matcher(clean).find() && !(FIRST.matcher(clean).find() && CURRENT.matcher(clean).find() && clean.matches(".*(?:여전히|다시).*")))continue;
             if(DIRECT.matcher(clean).find() && (!OTHER.matcher(clean).find() || FIRST.matcher(clean).find()&&CURRENT.matcher(clean).find()))return IMMEDIATE;
@@ -38,6 +39,7 @@ class SafetyAi {
     Map<String,Object> guidance(String k){if(k==null)return null;return m("kind",k,"message",IMMEDIATE.equals(k)?"지금은 혼자 있지 말고 가까운 신뢰할 수 있는 어른에게 바로 알려 주세요. 당장 다칠 위험이 있다면 112 또는 119에 연락해 주세요.":"지금 스스로를 다치게 할 생각이 있거나 당장 위험한 상황인가요? 답하지 않아도 아래 도움 경로를 이용할 수 있어요.","guidanceVersion",GUIDANCE,"expiresAt",a.now().plusMinutes(30));}
     record Output(String type,String text){}
     Output conversation(String mode,List<Map<String,Object>> messages){
+        if(!conversationEnabled())return new Output("FALLBACK",FALLBACK);
         var r=call("conversation", m("requestId",id(),"mode",mode,"messages",messages),null);
         if(r==null)return new Output("FALLBACK",FALLBACK);
         var t=s(r,"type");if("SAFETY_HANDOFF".equals(t))return new Output(t,null);
@@ -59,7 +61,7 @@ class SafetyAi {
         try{var req=HttpRequest.newBuilder(URI.create(url+"/internal/v1/"+path)).timeout(Duration.ofSeconds(5)).header("Authorization","Bearer "+secret);
             if(png==null)req.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(payload)));
             else req.header("Content-Type","image/png").header("X-Request-ID",id()).POST(HttpRequest.BodyPublishers.ofByteArray(png));
-            var res=http.send(req.build(),HttpResponse.BodyHandlers.ofInputStream());try(var body=res.body()){if(res.statusCode()!=200)return null;byte[] bytes=body.readNBytes(16001);return bytes.length>16000?null:mapper.readValue(bytes,Map.class);}
+            var res=BoundedHttp.send(http,req.build(),16000,Duration.ofSeconds(5));return res.statusCode()==200?mapper.readValue(res.body(),Map.class):null;
         }catch(InterruptedException e){Thread.currentThread().interrupt();return null;}catch(Exception e){return null;}
     }
 }

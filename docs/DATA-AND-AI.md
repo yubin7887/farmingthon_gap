@@ -8,8 +8,8 @@ KOSIS 3종은 공식 표와 대조 후 아래 헤더의 UTF-8 CSV로 정규화�
 
 ```csv
 orgId,sourceId,metricId,regionCode,populationGroup,year,value,unit,status
-101,DT_1B34E11,SUICIDE_RATE,KR,AGE_15_19,2023,,MISSING
-117,DT_920023_A011,MENTAL_HEALTH_STAFF,11,ALL_INSTITUTIONS,2023,,SUPPRESSED
+101,DT_1B34E11,SUICIDE_RATE,KR,AGE_15_19,2023,,PER_100K,MISSING
+117,DT_920023_A011,MENTAL_HEALTH_STAFF,11,ALL_INSTITUTIONS,2023,,PER_100K,SUPPRESSED
 ```
 
 위 행은 *형식 설명용*으로 서로 다른 표를 한 파일로 올리면 안 됩니다. `AVAILABLE`만 `value`가 있고 실제 0도 `AVAILABLE, value=0`으로 보존됩니다. 지역은 `KR`(전국) 또는 현재 표준 2자리 시·도 코드입니다. 가입 학교의 운영자가 검증한 집계만 업로드하도록 운영 절차로 제한하세요.
@@ -31,7 +31,7 @@ KOSIS 자동 조회는 `KOSIS_API_KEY`와 표별 `KOSIS_<tableId>_SPEC` 환경 �
 }
 ```
 
-하위 기관별 행은 정규화 CSV가 권장됩니다. 자동 조회는 표의 한 가지 공통 대상 범위(전국/시도 비교)용이며, 세부 기관 행 자동 매핑은 별도 확장이 필요합니다. 중복 또는 검증 오류가 있는 업로드/조회는 마지막 게시본을 유지합니다. 전국 최신 공통연도와 정확히 동일한 지역 자료만 비교합니다.
+등록자 표의 하위 기관별 행은 `institutionField`에 `C1`~`C8` 중 기관 분류 필드를, `institutions`에 `{ "원본기관코드": "정규화기관코드" }`를 추가할 수 있습니다. 기관 계는 `TOTAL`로 지정하며, 지역/기관 필드를 제외한 나머지 응답 분류는 `fixed`에 넣습니다. 학교별 게시본과 개정 이력은 분리됩니다. 중복 또는 검증 오류가 있는 업로드/조회는 마지막 게시본을 유지합니다. 전국 최신 공통연도와 정확히 동일한 지역 자료만 비교합니다.
 
 ## 모델
 
@@ -47,4 +47,4 @@ KoBERT 학습 도구 `ai/train_kobert.py`는 승인된 JSONL만 받도록 명시
 
 CLIP RN50 실제 추론은 `CLIP_ENABLED=1`, 검토한 `CLIP_T`,`CLIP_M`,`CLIP_POLICY_VERSION` 설정이 필요합니다. 공식 CLIP 설치 및 가중치 다운로드를 요구합니다. 별도로 Spring 설정 `app.drawing-scoring`을 활성화하지 않으면 결과를 개인 제안 점수에 사용하지 않습니다(기본 OFF). CLIP 장면 판단은 실제 감정에 대한 확정 진단이 아닙니다.
 
-생성형 대화 연결에는 `CONVERSATION_MODE=approved-provider`, `PROVIDER_REVIEWED=1`, HTTPS `APPROVED_CONVERSATION_URL`과 서비스 비밀이 필요합니다. 해당 HTTPS 서버는 `system`, `mode`, `messages` JSON을 받아 `REPLY` / `SUMMARY` / `SAFETY_HANDOFF` JSON을 반환해야 합니다. 학생에게 적합한 제공자를 직접 승인한 뒤 연결하세요. 기본값은 연결하지 않음입니다. Gemini는 성인 평가 전용입니다(`SYNTHETIC_ADULT_EVAL=1`, `GEMINI_API_KEY`, `python eval_gemini_synthetic.py`). 외부 호출은 테스트 데이터로도 자동 실행되지 않습니다.
+생성형 대화 연결에는 `CONVERSATION_MODE=approved-provider`, `PROVIDER_REVIEWED=1`, HTTPS `APPROVED_CONVERSATION_URL`과 서비스 비밀이 필요합니다. 해당 HTTPS 서버는 `system`, `mode`, `messages` JSON을 받아 `REPLY` / `SUMMARY` / `SAFETY_HANDOFF` JSON을 반환해야 합니다. 학생에게 적합한 제공자를 학교가 직접 승인하고 Spring의 `AI_PROVIDER_NOTICE`에 처리 고지를 설정한 뒤 연결하세요. 학생의 별도 동의가 없으면 외부 제공자를 호출하지 않습니다. 고지 값이 바뀌면 같은 동의를 재사용하지 않습니다. 기본값은 연결하지 않음입니다. Gemini는 성인 평가 전용입니다(`SYNTHETIC_ADULT_EVAL=1`, `GEMINI_API_KEY`, `python eval_gemini_synthetic.py`). 외부 호출은 테스트 데이터로도 자동 실행되지 않습니다.

@@ -1375,6 +1375,46 @@
         }
       }
     },
+    "/privacy/me/requests/{requestId}/export": {
+      "get": {
+        "operationId": "get_privacy_me_requests__requestId__export",
+        "tags": [
+          "privacy"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/posts": {
       "get": {
         "operationId": "get_posts",
@@ -3153,6 +3193,63 @@
       }
     },
     "/chat/sessions": {
+      "get": {
+        "operationId": "get_chat_sessions",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "expiresAt"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "session"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "post_chat_sessions",
         "tags": [
@@ -3332,7 +3429,26 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "SUMMARY",
+                        "LOCAL_DRAFT",
+                        "SAFETY_GUIDANCE"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "safetyNotice": {
+                      "$ref": "#/components/schemas/SafetyNotice"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
                 }
               }
             }
@@ -3906,6 +4022,99 @@
         }
       }
     },
+    "/teacher/school-calendar": {
+      "get": {
+        "operationId": "get_teacher_school_calendar",
+        "tags": [
+          "teacher"
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "AVAILABLE",
+                        "NOT_CONFIGURED",
+                        "UNAVAILABLE"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "title"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sourceUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "status",
+                    "items",
+                    "nextCursor",
+                    "sourceUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/teacher/requests": {
       "get": {
         "operationId": "get_teacher_requests",
@@ -4243,6 +4452,26 @@
                     ]
                   },
                   "evidence": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "neisOfficeCode": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "neisSchoolCode": {
                     "anyOf": [
                       {
                         "type": "string"
@@ -5012,6 +5241,26 @@
                     ]
                   },
                   "evidence": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "neisOfficeCode": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "neisSchoolCode": {
                     "anyOf": [
                       {
                         "type": "string"
