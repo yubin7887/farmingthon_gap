@@ -63,7 +63,7 @@ export function Journal(){
      <div className="cal-head"><button className="icon-button" aria-label="이전 달" onClick={()=>move(-1)}><ChevronLeft/></button><strong>{y}년 {m}월</strong><button className="icon-button" aria-label="다음 달" disabled={month>=today.slice(0,7)} onClick={()=>move(1)}><ChevronRight/></button></div>
      <Load query={q}><div className="calendar">{'일 월 화 수 목 금 토'.split(' ').map(x=><small key={x}>{x}</small>)}{Array.from({length:first},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:count},(_,i)=>{
       const date=month+'-'+String(i+1).padStart(2,'0'),item=q.data?.days.find(x=>x.date===date),mood=moods.find(x=>x[0]===item?.mood);
-      return <button key={date} data-date={date} aria-label={date+(mood?' · '+mood[1]:'')+' · 활동 '+(item?.activityCount??0)+'건'} aria-current={date===today?'date':undefined} disabled={date>today} onClick={()=>changeDate(date)}><span>{i+1}</span><span aria-hidden="true" className="calendar-marker">{mood?.[2]??(item?.entryCount?'·':'')}{item?.activityCount?' '+item.activityCount:''}</span></button>;
+      return <button key={date} data-date={date} aria-label={date+(mood?' · '+mood[1]:'')+' · 활동 '+(item?.activityCount??0)+'건'} aria-current={date===today?'date':undefined} disabled={date>today} onClick={()=>changeDate(date)}><span className="calendar-date">{i+1}{mood&&<span className="calendar-emoji" aria-hidden="true">{mood[2]}</span>}</span><span aria-hidden="true" className="calendar-marker">{item?.activityCount||(item?.entryCount&&!mood?'·':'')}</span></button>;
      })}</div></Load>
     </div>}
    </div>
@@ -76,24 +76,47 @@ function useDayCache(path:string,date:string){
  const client=useQueryClient();
  return (patch:Partial<Day>)=>{
   client.setQueryData<Day>([path],old=>old?{...old,...patch}:undefined);
-  void client.invalidateQueries({queryKey:[`/journal/month?month=${date.slice(0,7)}`]});
+  const monthKey=[`/journal/month?month=${date.slice(0,7)}`];
+  const mood=patch.mood;
+  if(mood!==undefined)client.setQueryData<Month>(monthKey,old=>{
+   if(!old)return undefined;
+   const day=old.days.find(row=>row.date===date);
+   const next={date,mood,entryCount:(day?.entryCount??0)+Number(!!mood)-Number(!!day?.mood),activityCount:day?.activityCount??0};
+   return {...old,days:day?old.days.map(row=>row.date===date?next:row):[...old.days,next]};
+  });
+  void client.invalidateQueries({queryKey:monthKey});
  };
 }
 
 function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
  const path=`/journal/days/${data.date}`,patch=useDayCache(path,data.date);
- const [mood,setMood]=useState(data.mood);
- const moodSave=useAutosave(async(next:Mood|null)=>{
-  await (next?api(path+'/mood','PUT',{mood:next}):api(path+'/mood','DELETE'));
+ const [mood,setMood]=useState(data.mood),[moodOpen,setMoodOpen]=useState(!data.mood);
+ const moodButton=useRef<HTMLButtonElement>(null),moodOptions=useRef<HTMLDivElement>(null);
+ const moveMoodFocus=useRef(false);
+ const current=moods.find(([value])=>value===mood);
+ const moodSave=useAutosave(async(next:Mood)=>{
+  await api(path+'/mood','PUT',{mood:next});
   patch({mood:next});
  });
- function updateMood(next:Mood|null){setMood(next);moodSave.queue(next);}
+ function toggleMood(open:boolean){moveMoodFocus.current=true;setMoodOpen(open);}
+ function updateMood(next:Mood){setMood(next);moodSave.queue(next);toggleMood(false);}
+ useLayoutEffect(()=>{
+  if(!moveMoodFocus.current)return;
+  moveMoodFocus.current=false;
+  const target=moodOpen?moodOptions.current?.querySelector<HTMLInputElement>('input:checked'):moodButton.current;
+  target?.focus({preventScroll:true});
+ },[moodOpen]);
  return <>
-  <Panel title="이날의 기분" caption={data.date} className="journal-mood">
-   <MoodPicker value={mood} onChange={updateMood}/>
-   {mood&&<button className="link-button" onClick={()=>updateMood(null)}>기분 기록 지우기</button>}
+  <section className="panel journal-mood" aria-labelledby="journal-mood-title">
+   <div className="mood-header">
+    <div><h2 id="journal-mood-title">이날의 기분</h2><time dateTime={data.date}>{data.date}</time></div>
+    {current&&<button type="button" className="button mood-summary" ref={moodButton} aria-expanded={moodOpen} aria-controls="journal-mood-options" aria-label={moodOpen?'기분 선택 접기':`${current[1]} · 기분 다시 선택`} onClick={()=>toggleMood(!moodOpen)}><span className="mood-summary-emoji" style={{background:current[3]}} aria-hidden="true">{current[2]}</span><span>{current[1]}</span><ChevronDown size={14} aria-hidden="true"/></button>}
+   </div>
+   <div id="journal-mood-options" className={'mood-options'+(moodOpen?' is-open':'')} inert={!moodOpen} aria-hidden={!moodOpen} ref={moodOptions}>
+    <div className="mood-options-inner"><MoodPicker value={mood} onChange={updateMood}/></div>
+   </div>
    <SaveIndicator {...moodSave}/>
-  </Panel>
+  </section>
   <div className="journal-day-content">
    <div className="journal-day-columns">
     <Panel title="커뮤니티 활동" className="journal-activity"><Activity date={data.date} path={path}/></Panel>
@@ -165,7 +188,6 @@ function DrawingPad({path,drawing,onSaved}:{path:string;drawing:Drawing|null;onS
  function stroke(x:number[],y:number[]){const g=ctx();g.strokeStyle=eraser?'#fff':color;g.lineWidth=size;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(x[0],x[1]);g.lineTo(y[0]+.01,y[1]);g.stroke();}
  function finish(e:PointerEvent<HTMLCanvasElement>){if(pointer.current!==e.pointerId)return;pointer.current=null;commit();}
  return <>
-  <p className="muted">마우스나 터치로 그려 보세요. 한 획이 끝날 때마다 저장돼요.</p>
   <div className="canvas-tools">
    <button className={'button small '+(!eraser?'selected':'')} onClick={()=>setEraser(false)} aria-pressed={!eraser}><PenTool size={16}/> 펜</button>
    <label>색 <input type="color" value={color} onChange={e=>{setColor(e.target.value);setEraser(false);}}/></label>

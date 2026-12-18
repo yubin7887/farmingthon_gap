@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {useBeforeUnload} from 'react-router-dom';
 import {Feedback} from './ui';
 
-type SaveStatus={state:'idle'|'saving'|'saved'|'failed';message?:string};
+type SaveStatus={state:'idle'|'saving'|'failed';message?:string};
 
 // Only one request per field is in flight; later edits replace any waiting draft.
 export function useAutosave<T>(write:(value:T)=>Promise<void>,delay=0){
@@ -19,7 +19,7 @@ export function useAutosave<T>(write:(value:T)=>Promise<void>,delay=0){
   try{
    while(pending.current){const draft=pending.current;pending.current=null;await write(draft.value);}
    latest.current=null;
-   show({state:'saved'});
+   show({state:'idle'});
   }catch(e){show({state:'failed',message:e instanceof Error?e.message:'기록을 저장하지 못했어요.'});}
   finally{writing.current=false;}
  }
@@ -37,5 +37,5 @@ export function useAutosave<T>(write:(value:T)=>Promise<void>,delay=0){
 
 export function SaveIndicator({status,retry}:{status:SaveStatus;retry:()=>void}){
  if(status.state==='failed')return <div className="autosave-status"><Feedback message={status.message}/><button type="button" className="button small" onClick={retry}>다시 시도</button></div>;
- return <p className="autosave-status" role="status">{status.state==='saving'?'변경사항 저장 중…':status.state==='saved'?'자동으로 저장했어요.':''}</p>;
+ return status.state==='saving'?<p className="autosave-status" role="status">변경사항 저장 중…</p>:null;
 }
