@@ -56,7 +56,8 @@ try{
  const form=new FormData();form.append('expectedVersion','0');form.append('file',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jc/cAAAAASUVORK5CYII=','base64')]),'fixture.png');
  const drawing=await s.call(d1+'/drawing',200,'PUT',form);assert.equal(drawing.analysisState,'PENDING');
  await eventually(async()=> (await s.call(d1)).drawing.analysisState==='READY'&&(await s.call('/posts/'+post.id+'/comments')).items.some(x=>x.id===comment.id&&x.analysisState==='READY'));
- assert.deepEqual(await day(),{date,moodPoints:1,textPoints:1,drawingPoints:1,points:2});
+ const {moodPoints,textPoints,drawingPoints,points}=await day();
+ assert.deepEqual({moodPoints,textPoints,drawingPoints,points},{moodPoints:1,textPoints:1,drawingPoints:1,points:2});
  assert.equal((await s.call('/support/check-in')).suggested,false);
  const yesterday=new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);
  await s.call('/journal/days/'+yesterday+'/mood',200,'PUT',{mood:'WORRIED'});

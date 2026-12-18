@@ -42,7 +42,7 @@ class Chat {
         messages.add(m("role","user","text",text));
         var output=(since!=null||a.syntheticClassroom(u))?ai.conversation("CHAT",messages):new SafetyAi.Output("FALLBACK",SafetyAi.FALLBACK);
         if("SAFETY_HANDOFF".equals(output.type()))return store(sessionId,client,text,"SAFETY_GUIDANCE",s(ai.guidance(SafetyAi.CHECK),"message"),SafetyAi.CHECK,false);
-        return store(sessionId,client,text,output.type(),output.text(),null,SafetyAi.distress(text));
+        return store(sessionId,client,text,output.type(),output.text(),null,output.scoreSignal()||SafetyAi.distress(text));
     }
     @PostMapping("/{sessionId}/summary") @Transactional Object summary(@PathVariable String sessionId){
         var u=a.user("STUDENT");a.lock(u);session(u,sessionId,true);limits.take("summary:"+u.id(),15,3600);var rows=rows(sessionId);

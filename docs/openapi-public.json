@@ -6327,6 +6327,16 @@
                                   "type": "string",
                                   "format": "date"
                                 },
+                                "mood": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/components/schemas/Mood"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "moodPoints": {
                                   "type": "integer"
                                 },
@@ -6338,14 +6348,55 @@
                                 },
                                 "points": {
                                   "type": "integer"
+                                },
+                                "notePoints": {
+                                  "type": "integer"
+                                },
+                                "communityPoints": {
+                                  "type": "integer"
+                                },
+                                "chatPoints": {
+                                  "type": "integer"
+                                },
+                                "hasChat": {
+                                  "type": "boolean"
+                                },
+                                "noteAnalysisState": {
+                                  "type": "string",
+                                  "enum": [
+                                    "NO_RECORD",
+                                    "DISABLED",
+                                    "PENDING",
+                                    "READY",
+                                    "UNAVAILABLE",
+                                    "EXCLUDED"
+                                  ]
+                                },
+                                "drawingAnalysisState": {
+                                  "type": "string",
+                                  "enum": [
+                                    "NO_RECORD",
+                                    "DISABLED",
+                                    "PENDING",
+                                    "READY",
+                                    "UNAVAILABLE",
+                                    "EXCLUDED"
+                                  ]
                                 }
                               },
                               "required": [
                                 "date",
+                                "mood",
                                 "moodPoints",
                                 "textPoints",
                                 "drawingPoints",
-                                "points"
+                                "points",
+                                "notePoints",
+                                "communityPoints",
+                                "chatPoints",
+                                "hasChat",
+                                "noteAnalysisState",
+                                "drawingAnalysisState"
                               ]
                             }
                           }

@@ -21,17 +21,42 @@ class Support {
     }
     boolean usesDrawingPoints(){return drawingScoring;}
     List<Map<String,Object>> breakdown(String id,LocalDate until){
-        var from=until.minusDays(6);var feelings=new HashSet<LocalDate>();var text=new HashSet<LocalDate>();var drawings=new HashSet<LocalDate>();
-        for(var r:a.db.queryForList("select day from moods where member_id=? and day between ? and ? and mood in ('WORRIED','SAD')",id,from,until))feelings.add(LocalDate.parse(s(r,"day")));
+        var from=until.minusDays(6);
+        var moods=new HashMap<LocalDate,String>();var notes=new HashSet<LocalDate>();var community=new HashSet<LocalDate>();
+        var chats=new HashSet<LocalDate>();var chatActivity=new HashSet<LocalDate>();var drawings=new HashSet<LocalDate>();
+        var noteStates=new HashMap<LocalDate,String>();var drawingStates=new HashMap<LocalDate,String>();
+        for(var r:a.db.queryForList("select day,mood from moods where member_id=? and day between ? and ?",id,from,until))
+            moods.put(LocalDate.parse(s(r,"day")),s(r,"mood"));
         boolean note=a.consent(id,"PRIVATE_NOTE_ANALYSIS"),draw=drawingScoring&&a.consent(id,"DRAWING_IMAGE_ANALYSIS");
-        if(note||draw)for(var r:a.db.queryForList("select day,kind,excluded from journal where member_id=? and day between ? and ? and not deleted and signal=true and analysis_state='READY'",id,from,until)){
-            var d=LocalDate.parse(s(r,"day"));if(note&&same(r,"kind","NOTE"))text.add(d);if(draw&&same(r,"kind","DRAWING")&&!b(r,"excluded"))drawings.add(d);}
+        for(var r:a.db.queryForList("""
+            select day,kind,analysis_state,signal,excluded from journal
+            where member_id=? and day between ? and ? and not deleted and kind in ('NOTE','DRAWING')
+            """,id,from,until)){
+            var d=LocalDate.parse(s(r,"day"));var state=s(r,"analysis_state");
+            boolean signal="READY".equals(state)&&b(r,"signal");
+            if(same(r,"kind","NOTE")){
+                noteStates.put(d,note?state:"DISABLED");
+                if(note&&signal)notes.add(d);
+            }else{
+                boolean excluded=b(r,"excluded");
+                drawingStates.put(d,excluded?"EXCLUDED":draw?state:"DISABLED");
+                if(draw&&!excluded&&signal)drawings.add(d);
+            }
+        }
         var first=from.atStartOfDay(KST).toOffsetDateTime();var last=until.plusDays(1).atStartOfDay(KST).toOffsetDateTime();
-        if(a.consent(id,"COMMUNITY_TEXT_ANALYSIS"))for(var r:a.db.queryForList("select created_at from posts where author_id=? and signal and analysis_state='READY' and not deleted and not hidden and created_at>=? and created_at<? union all select c.created_at from comments c join posts p on p.id=c.post_id where c.author_id=? and c.signal and c.analysis_state='READY' and not c.deleted and not p.deleted and not p.hidden and c.created_at>=? and c.created_at<?",id,first,last,id,first,last))text.add(stamp(r.get("created_at")).toLocalDate());
-        for(var r:a.db.queryForList("select c.created_at from chat_messages c join chat_sessions s on s.id=c.session_id where s.member_id=? and c.signal and c.created_at>=? and c.created_at<?",id,first,last))text.add(stamp(r.get("created_at")).toLocalDate());
+        if(a.consent(id,"COMMUNITY_TEXT_ANALYSIS"))for(var r:a.db.queryForList("select created_at from posts where author_id=? and signal and analysis_state='READY' and not deleted and not hidden and created_at>=? and created_at<? union all select c.created_at from comments c join posts p on p.id=c.post_id where c.author_id=? and c.signal and c.analysis_state='READY' and not c.deleted and not p.deleted and not p.hidden and c.created_at>=? and c.created_at<?",id,first,last,id,first,last))community.add(stamp(r.get("created_at")).toLocalDate());
+        for(var r:a.db.queryForList("select c.created_at,c.signal from chat_messages c join chat_sessions s on s.id=c.session_id where s.member_id=? and c.created_at>=? and c.created_at<?",id,first,last)){
+            var d=stamp(r.get("created_at")).toLocalDate();chatActivity.add(d);
+            if(b(r,"signal"))chats.add(d);
+        }
         var days=new ArrayList<Map<String,Object>>();for(var d=from;!d.isAfter(until);d=d.plusDays(1)){
-            int mood=feelings.contains(d)?1:0, words=text.contains(d)?1:0, picture=drawings.contains(d)?1:0;
-            days.add(m("date",d,"moodPoints",mood,"textPoints",words,"drawingPoints",picture,"points",Math.min(2,mood+words+picture)));}
+            var savedMood=moods.get(d);
+            int mood=("WORRIED".equals(savedMood)||"SAD".equals(savedMood))?1:0, picture=drawings.contains(d)?1:0;
+            int notePoints=notes.contains(d)?1:0,communityPoints=community.contains(d)?1:0,chatPoints=chats.contains(d)?1:0;
+            int words=Math.min(1,notePoints+communityPoints+chatPoints);
+            days.add(m("date",d,"mood",savedMood,"moodPoints",mood,"textPoints",words,"drawingPoints",picture,"points",Math.min(2,mood+words+picture),
+                "notePoints",notePoints,"communityPoints",communityPoints,"chatPoints",chatPoints,"hasChat",chatActivity.contains(d),
+                "noteAnalysisState",noteStates.getOrDefault(d,"NO_RECORD"),"drawingAnalysisState",drawingStates.getOrDefault(d,"NO_RECORD")));}
         return days;
     }
     @PostMapping("/support/requests") @Transactional Object send(@RequestBody Map<String,Object> in){

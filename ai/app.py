@@ -78,11 +78,13 @@ class ConversationIn(Strict):
     requestId: str = Field(min_length=1, max_length=64)
     mode: Literal["CHAT", "SUMMARY"]
     messages: list[Message] = Field(max_length=20)
+    scoreLastMessage: bool = False
 
 
 class Reply(Strict):
     type: Literal["REPLY", "SUMMARY"]
     text: str = Field(min_length=1, max_length=1800)
+    scoreSignal: bool | None = None
 
 
 class Handoff(Strict):
@@ -117,6 +119,16 @@ DRAWING_RULE = '''그림 자체에 명확하게 묘사된 장면만 분류한다
 JSON 하나만 출력: {"classification":"DISTRESS_SCENE|NO_CUE|UNCERTAIN","score":0}.
 명확히 우는 인물 또는 한 인물을 밀치는 장면이 보일 때만 DISTRESS_SCENE과 정수 1을 사용한다. 색, 필압, 추상 표현은 근거가 아니다. 애매하면 UNCERTAIN과 0이다.'''
 
+CHAT_SIGNAL_RULE = '''
+CHAT의 REPLY에서는 마지막 user 메시지에 대한 lastUserAnalysis를 함께 반환한다.
+lastUserAnalysis의 형식: {"speaker":"SELF|OTHER|QUOTED|UNCLEAR","time":"NOW|PAST|UNCLEAR","cue":"DISTRESS|SELF_HARM|NONE|UNCERTAIN","score":0}.
+이전 대화나 assistant 메시지와 무관하게 마지막 user 메시지에 본인이 현재 겪는 어려움이 명확히 표현된 경우만 score를 정수 1로 한다. 인용, 타인, 과거, 부정, 불확실한 경우는 0이다.
+SAFETY_HANDOFF 형식은 그대로 사용한다.'''
+
+
+def positive_text_signal(result: RatedText) -> bool:
+    return result.score == 1 and result.speaker == 'SELF' and result.time == 'NOW' and result.cue in ('DISTRESS', 'SELF_HARM')
+
 
 @APP.post('/internal/v1/text-analysis', response_model=TextOut, dependencies=[Depends(authorize)])
 def text_analysis(body: TextIn):
@@ -125,7 +137,7 @@ def text_analysis(body: TextIn):
         raise HTTPException(503, 'Reviewed provider unavailable')
     try:
         result = RatedText.model_validate_json(external_provider.generate(config, TEXT_RULE, {'source': body.source, 'text': body.text}))
-        positive = result.score == 1 and result.speaker == 'SELF' and result.time == 'NOW' and result.cue in ('DISTRESS', 'SELF_HARM')
+        positive = positive_text_signal(result)
         return TextOut(speaker=result.speaker, time=result.time, cue=result.cue if positive else 'UNCERTAIN' if result.cue in ('DISTRESS', 'SELF_HARM') else result.cue, modelVersion=config[2])
     except Exception:
         raise HTTPException(503, 'Text analysis unavailable') from None
@@ -164,16 +176,26 @@ def conversation_status():
     return ConversationStatus(configured=external_provider.configuration() is not None)
 
 
-@APP.post("/internal/v1/conversation", response_model=Reply | Handoff, dependencies=[Depends(authorize)])
+@APP.post("/internal/v1/conversation", response_model=Reply | Handoff, response_model_exclude_none=True, dependencies=[Depends(authorize)])
 def conversation(body: ConversationIn):
     config = external_provider.configuration()
     if config is None:
         raise HTTPException(503, 'AI provider unavailable')
     try:
-        raw = external_provider.generate(config, SYSTEM, {'mode': body.mode, 'messages': [m.model_dump() for m in body.messages]})
-        result = RESULT.validate_json(raw)
+        score_message = body.mode == 'CHAT' and body.scoreLastMessage
+        system = SYSTEM + CHAT_SIGNAL_RULE if score_message else SYSTEM
+        raw = external_provider.generate(config, system, {'mode': body.mode, 'messages': [m.model_dump() for m in body.messages]})
+        payload = json.loads(raw)
+        evidence = payload.pop('lastUserAnalysis', None)
+        payload.pop('scoreSignal', None)
+        result = RESULT.validate_python(payload)
         if isinstance(result, Reply) and result.type != ('REPLY' if body.mode == 'CHAT' else 'SUMMARY'):
             raise ValueError('mode mismatch')
+        if isinstance(result, Reply) and score_message:
+            try:
+                result.scoreSignal = positive_text_signal(RatedText.model_validate(evidence))
+            except ValueError:
+                pass
         return result
     except Exception:
         raise HTTPException(503, 'Conversation unavailable') from None

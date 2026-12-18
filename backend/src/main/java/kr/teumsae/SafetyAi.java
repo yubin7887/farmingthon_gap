@@ -18,7 +18,7 @@ class SafetyAi {
     static final String FALLBACK="지금은 AI 답변을 만들 수 없어요. 적어 준 내용이 중요하지 않다는 뜻은 아니에요. 혼자 감당하기 어렵다면 도움 안내를 열거나 신뢰할 수 있는 어른에게 말을 걸어 보세요.";
     static final Pattern HARM=Pattern.compile("자살|자해|죽고\\s*싶|죽을\\s*거|죽으려고|목숨을\\s*(끊|버)|생을\\s*끝내|스스로\\s*해치"), DIRECT=Pattern.compile("죽고\\s*싶|죽을\\s*거|죽으려고|(?:자살|자해)(?:을|를)?\\s*(?:하고\\s*싶|할\\s*거|하겠|하려고|할래)|목숨을\\s*(?:끊고\\s*싶|끊을)|생을\\s*끝내고\\s*싶|스스로\\s*해치고\\s*싶"), DISTRESS=Pattern.compile("너무\\s*(?:힘들|괴롭|우울|불안|외로)|버티기\\s*(?:어렵|힘들)|감당(?:하기|이)\\s*(?:어렵|힘들)"), OTHER=Pattern.compile("(?:친구|동생|언니|오빠|형|그 사람|주인공|등장인물)(?:가|이|은|는)|(?:라고|다고)\\s*(?:했|말|썼)|인용문"), PAST=Pattern.compile("(?:예전|작년|과거|지난\\s*해|어릴\\s*때|어제).*(?:었|았|했고|했다)|싶었(?:다|어)|했었(?:다|어)|고\\s*싶지\\s*않|할\\s*생각(?:이|은)?\\s*없|하지\\s*않"), FIRST=Pattern.compile("(?:^|\\s)(?:나|저)(?:는|도|가|한테)|내가|제가"), CURRENT=Pattern.compile("지금|오늘|당장|곧|이제");
     private final Api a; private final ObjectMapper mapper; private final String url,secret; final String providerNotice;
-    private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private final HttpClient http=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
     SafetyAi(Api a,ObjectMapper mapper,@Value("${app.ai-url:}") String url,@Value("${app.ai-token:}") String secret,@Value("${app.ai-provider-notice:}") String providerNotice){this.a=a;this.mapper=mapper;this.url=url.replaceAll("/+$","");this.secret=secret;this.providerNotice=providerNotice.strip();}
     String providerNoticeVersion(){return "p-"+hash(NOTICE+"\n"+providerNotice).substring(0,24);}
     boolean conversationEnabled(){return (a.presentationMode()||!providerNotice.isBlank())&&!url.isBlank()&&secret.length()>=32;}
@@ -43,14 +43,19 @@ class SafetyAi {
     }
     static boolean distress(String text){return IMMEDIATE.equals(classify(text)) || (DISTRESS.matcher(text).find()&&!OTHER.matcher(text).find()&&!PAST.matcher(text).find()&&!text.matches(".*[\"‘“「].*"));}
     Map<String,Object> guidance(String k){if(k==null)return null;return m("kind",k,"message",IMMEDIATE.equals(k)?"지금은 혼자 있지 말고 가까운 신뢰할 수 있는 어른에게 바로 알려 주세요. 당장 다칠 위험이 있다면 112 또는 119에 연락해 주세요.":"지금 스스로를 다치게 할 생각이 있거나 당장 위험한 상황인가요? 답하지 않아도 아래 도움 경로를 이용할 수 있어요.","guidanceVersion",GUIDANCE,"expiresAt",a.now().plusMinutes(30));}
-    record Output(String type,String text){}
+    record Output(String type,String text,boolean scoreSignal){
+        Output(String type,String text){this(type,text,false);}
+    }
     Output conversation(String mode,List<Map<String,Object>> messages){
         if(!conversationEnabled())return new Output("FALLBACK",FALLBACK);
-        var r=call("conversation", m("requestId",id(),"mode",mode,"messages",messages),null);
+        boolean scoreLastMessage=a.presentationMode()&&"CHAT".equals(mode);
+        var request=m("requestId",id(),"mode",mode,"messages",messages);
+        if(scoreLastMessage)request.put("scoreLastMessage",true);
+        var r=call("conversation",request,null);
         if(r==null)return new Output("FALLBACK",FALLBACK);
         var t=s(r,"type");if("SAFETY_HANDOFF".equals(t))return new Output(t,null);
         var body=r.get("text");if(!("CHAT".equals(mode)?"REPLY":"SUMMARY").equals(t)||!(body instanceof String v)||v.isBlank()||v.length()>1800)return new Output("FALLBACK",FALLBACK);
-        return new Output(t,v);
+        return new Output(t,v,scoreLastMessage&&Boolean.TRUE.equals(r.get("scoreSignal")));
     }
     record Analysis(String state,boolean signal){}
     Analysis text(String source,String text){

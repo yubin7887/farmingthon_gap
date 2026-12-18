@@ -291,6 +291,11 @@
             "type": "array",
             "maxItems": 20,
             "title": "Messages"
+          },
+          "scoreLastMessage": {
+            "type": "boolean",
+            "title": "Scorelastmessage",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -455,6 +460,14 @@
             "maxLength": 1800,
             "minLength": 1,
             "title": "Text"
+          },
+          "scoreSignal": {
+            "anyOf": [
+              {"type": "boolean"},
+              {"type": "null"}
+            ],
+            "title": "Scoresignal",
+            "default": null
           }
         },
         "additionalProperties": false,
