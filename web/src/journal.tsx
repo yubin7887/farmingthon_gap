@@ -90,20 +90,31 @@ function useDayCache(path:string,date:string){
 
 function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
  const path=`/journal/days/${data.date}`,patch=useDayCache(path,data.date);
- const [mood,setMood]=useState(data.mood);
+ const [mood,setMood]=useState(data.mood),[folded,setFolded]=useState(false);
+ const moodToggle=useRef<HTMLButtonElement>(null),picker=useRef<HTMLDivElement>(null),moveFocus=useRef(false);
  const current=moods.find(([value])=>value===mood);
  const moodSave=useAutosave(async(next:Mood)=>{
   await api(path+'/mood','PUT',{mood:next});
   patch({mood:next});
  });
- function updateMood(next:Mood){setMood(next);moodSave.queue(next);}
+ function fold(value:boolean){moveFocus.current=true;setFolded(value);}
+ function updateMood(next:Mood){setMood(next);moodSave.queue(next);fold(true);}
+ useLayoutEffect(()=>{
+  if(!moveFocus.current)return;
+  moveFocus.current=false;
+  const target=folded?moodToggle.current:picker.current?.querySelector<HTMLInputElement>('input:checked');
+  target?.focus({preventScroll:true});
+ },[folded]);
  return <>
-  <section className={'journal-mood mood-row'+(current?' has-mood':'')} aria-labelledby="journal-mood-title">
+  <section className={'journal-mood mood-row'+(folded?' mood-folded':'')} aria-labelledby="journal-mood-title">
    <div className="mood-island">
-    {current&&<span key={mood} className="mood-island-emoji" style={{background:current[3]}} aria-label={current[1]} role="img">{current[2]}</span>}
+    {folded&&current&&<span className="mood-island-emoji" style={{background:current[3]}} aria-hidden="true">{current[2]}</span>}
     <div><h2 id="journal-mood-title">이날의 기분</h2><time dateTime={data.date}><span className="mood-full-date">{data.date}</span><span className="mood-short-date" aria-hidden="true">{data.date.slice(5).replace('-','.')}</span></time></div>
+    {folded&&current&&<button type="button" className="mood-island-toggle" ref={moodToggle} aria-label={`${current[1]} · 기분 선택 펼치기`} aria-expanded={false} aria-controls="journal-mood-picker" onClick={()=>fold(false)}/>}
    </div>
-   <MoodPicker value={mood} onChange={updateMood}/>
+   <div className="mood-picker-slot" id="journal-mood-picker" ref={picker} inert={folded} aria-hidden={folded}>
+    <MoodPicker value={mood} onChange={updateMood} onReselect={()=>fold(true)}/>
+   </div>
   </section>
   <div className="journal-day-content">
    {moodSave.status.state==='failed'&&<SaveIndicator {...moodSave}/>}
