@@ -7,4 +7,5 @@ target/
 __pycache__/
 .venv/
 demo/release.properties
+/demo/ai.local.json
 *.log
