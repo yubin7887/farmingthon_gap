@@ -32,9 +32,8 @@ class Api {
         if(roles.length==0 ? !LIVE_ROLES.contains(m.role) : !Arrays.asList(roles).contains(m.role))throw forbidden(); return m;
     }
     void lock(Member m){var r=one("select auth_epoch,enabled,approved,guardian from members where id=? for update",m.id);if(r==null||!same(r,"auth_epoch",m.epoch)||!b(r,"enabled")||!b(r,"approved")||same(r,"guardian","PENDING"))throw error(401,"UNAUTHENTICATED","다시 로그인해 주세요.");}
-    @Value("${app.ai-external-analysis:false}") boolean externalAnalysis;
     @Value("${app.ai-provider-notice:}") String externalNotice="";
-    String analysisNoticeVersion(){return externalAnalysis?"a-"+hash(NOTICE+"\n"+externalNotice.strip()).substring(0,24):NOTICE;}
+    String analysisNoticeVersion(){return "a-"+hash(NOTICE+"\n"+externalNotice.strip()).substring(0,24);}
     boolean consent(String id,String purpose){return consent(id,purpose,analysisNoticeVersion());}
     boolean consent(String id,String purpose,String notice){return one("select 1 from consents where member_id=? and purpose=? and granted=true and notice=?",id,purpose,notice)!=null;}
     Map<String,Object> one(String q,Object...args){var out=db.queryForList(q,args);return out.isEmpty()?null:out.getFirst();}

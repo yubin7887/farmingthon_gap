@@ -28,7 +28,6 @@ app:
   ai-url: ${AI_URL:}
   ai-token: ${AI_TOKEN:}
   ai-provider-notice: ${AI_PROVIDER_NOTICE:}
-  ai-external-analysis: ${AI_EXTERNAL_ANALYSIS:false}
   drawing-scoring: ${DRAWING_SCORING:false}
   smtp-from: ${SMTP_FROM:}
   retention-days: ${RETENTION_DAYS:90}

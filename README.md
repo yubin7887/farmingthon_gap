@@ -49,7 +49,7 @@ $env:AI_TOKEN = '<두 프로세스에 공통인 32자 이상 무작위 비밀>'
 .venv/Scripts/python.exe app.py
 ```
 
-Spring 프로세스에도 같은 `AI_TOKEN`과 `AI_URL=http://127.0.0.1:8001`을 설정합니다. FastAPI는 브라우저에서 직접 호출하지 않습니다. Vite 빌드 결과는 `web/dist`, Flyway 스키마는 `backend/src/main/resources/db/migration`, 계약은 `docs/openapi-public.json`, `docs/openapi-internal.json`입니다. 공개 계약은 핵심 입출력과 라우트를 정의하며 일부 관리/목록 응답은 범용 객체로 문서화했습니다.
+Spring 프로세스에도 같은 `AI_TOKEN`과 `AI_URL=http://127.0.0.1:8001`을 설정합니다. FastAPI는 브라우저에서 직접 호출하지 않습니다. 그림·문장·대화의 `AI_PROVIDER_API_KEY`, URL과 모델 설정은 [API 설정 문서](docs/API-SETUP.md)를 참고하세요. Vite 빌드 결과는 `web/dist`, Flyway 스키마는 `backend/src/main/resources/db/migration`, 계약은 `docs/openapi-public.json`, `docs/openapi-internal.json`입니다. 공개 계약은 핵심 입출력과 라우트를 정의하며 일부 관리/목록 응답은 범용 객체로 문서화했습니다.
 
 ## 외부 API 키 발급과 등록
 
@@ -77,6 +77,6 @@ Spring 프로세스에도 같은 `AI_TOKEN`과 `AI_URL=http://127.0.0.1:8001`을
 
 - `mvn -f backend/pom.xml test` — 시간 경계, 학급 계산 규칙, 외부 데이터 응답 검증.
 - `npm run build` (`web` 폴더) — TypeScript와 Vite 프로덕션 빌드.
-- `python -m unittest -v` (`ai` 폴더) — CLIP 정책, KoBERT 감정 분류 결과 처리 및 내부 계약(모델 추론은 모의 테스트).
+- `python -m unittest -v` (`ai` 폴더) — 공통 AI 제공자 설정 및 내부 API 계약(외부 호출은 모의 응답).
 - **새로운 데모 서버에서** `$env:TEST_URL='http://127.0.0.1:8080'; node scripts/smoke.mjs` — 테스트용 H2 DB를 변경하므로 사용 중인 데모 계정/운영 서비스에서 실행하지 마세요.
-- 실제 PostgreSQL, S3, SMTP, KOSIS, KoBERT 체크포인트, CLIP 가중치, 외부 생성 모델은 키·데이터·인프라가 필요한 별도 운영 검증 대상입니다. `docs/VERIFICATION.md`에 이 패키지의 실제 확인 범위를 기록했습니다.
+- 실제 PostgreSQL, S3, SMTP, KOSIS, 외부 AI 제공자은 키·데이터·인프라가 필요한 별도 운영 검증 대상입니다. `docs/VERIFICATION.md`에 이 패키지의 실제 확인 범위를 기록했습니다.

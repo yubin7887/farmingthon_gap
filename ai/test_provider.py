@@ -4,42 +4,27 @@ import os
 import unittest
 from unittest.mock import patch
 from fastapi import HTTPException
-from app import ConversationIn, conversation, conversation_provider, conversation_status
-from eval_gemini_synthetic import case_request, result_from_envelope
+from app import ConversationIn, conversation, conversation_status
 
-APPROVED = {"CONVERSATION_MODE": "approved-provider", "PROVIDER_REVIEWED": "1", "APPROVED_CONVERSATION_URL": "https://reviewed.example/v1/chat", "APPROVED_CONVERSATION_TOKEN": "fictional-adapter-token"}
-BODY = ConversationIn(requestId="synthetic", mode="CHAT", messages=[{"role": "user", "text": "합성 테스트"}])
+CONFIG = {'AI_PROVIDER_CHAT_COMPLETIONS_URL': 'https://provider.example/v1/chat/completions',
+          'AI_PROVIDER_MODEL': 'example-vision', 'AI_PROVIDER_API_KEY': 'synthetic-key'}
+BODY = ConversationIn(requestId='synthetic', mode='CHAT', messages=[{'role': 'user', 'text': '합성 테스트'}])
 
 
 class ProviderTests(unittest.TestCase):
-    def test_gemini_key_and_direct_google_are_not_approved_adapters(self):
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "fictional-key"}, clear=True):
+    def test_incomplete_configuration_has_no_network_call(self):
+        with patch.dict(os.environ, {'AI_PROVIDER_API_KEY': 'synthetic-key'}, clear=True), patch('urllib.request.build_opener') as opener:
             self.assertFalse(conversation_status().configured)
-        for url in ("https://generativelanguage.googleapis.com/v1beta/models", "https://generativelanguage.googleapis.com./", "http://reviewed.example", "https://reviewed.example/?key=test"):
-            with patch.dict(os.environ, {**APPROVED, "APPROVED_CONVERSATION_URL": url}, clear=True):
-                self.assertIsNone(conversation_provider())
-                with patch("urllib.request.build_opener") as opener, self.assertRaises(HTTPException) as exc:
-                    conversation(BODY)
-                opener.assert_not_called()
-                self.assertEqual(exc.exception.status_code, 503)
-
-    def test_approved_adapter_receives_bearer_and_structured_request(self):
-        with patch.dict(os.environ, APPROVED, clear=True), patch("urllib.request.build_opener") as opener:
-            self.assertTrue(conversation_status().configured)
+            with self.assertRaises(HTTPException):
+                conversation(BODY)
             opener.assert_not_called()
-            opener.return_value.open.return_value = io.BytesIO(b'{"type":"REPLY","text":"synthetic reply"}')
-            self.assertEqual(conversation(BODY).type, "REPLY")
-            req = opener.return_value.open.call_args.args[0]
-            self.assertEqual(req.get_header("Authorization"), "Bearer fictional-adapter-token")
-            self.assertEqual(json.loads(req.data)["messages"][0]["text"], "합성 테스트")
 
-    def test_gemini_response_ignores_thought_parts(self):
-        envelope = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"thought": True, "text": "ignore"}, {"text": '{"type":"REPLY","text":"demo"}'}]}}]}
-        self.assertEqual(result_from_envelope(envelope).text, "demo")
-        envelope["candidates"][0]["finishReason"] = "SAFETY"
-        with self.assertRaises(ValueError):
-            result_from_envelope(envelope)
-        req = case_request("gemini-3.6-flash", "synthetic-key", "CHAT", "합성 문장")
-        self.assertNotIn("synthetic-key", req.full_url)
-        self.assertEqual(req.get_header("X-goog-api-key"), "synthetic-key")
-        self.assertEqual(json.loads(req.data)["generationConfig"]["responseMimeType"], "application/json")
+    def test_configured_provider_gets_json_and_bearer(self):
+        response = {'choices': [{'finish_reason': 'stop', 'message': {'content': '{"type":"REPLY","text":"예시"}'}}]}
+        with patch.dict(os.environ, CONFIG, clear=True), patch('urllib.request.build_opener') as opener:
+            self.assertTrue(conversation_status().configured)
+            opener.return_value.open.return_value = io.BytesIO(json.dumps(response).encode())
+            self.assertEqual(conversation(BODY).type, 'REPLY')
+            req = opener.return_value.open.call_args.args[0]
+            self.assertEqual(req.get_header('Authorization'), 'Bearer synthetic-key')
+            self.assertEqual(json.loads(req.data)['model'], 'example-vision')

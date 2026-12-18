@@ -9,51 +9,29 @@
 | SMTP 이메일·비밀번호 재설정 | 학교 메일 관리자에게 서비스 발신 계정과 SMTP 접속정보를 받거나, 예로 [AWS SES](https://docs.aws.amazon.com/ses/latest/dg/send-email-smtp.html)에서 발신 주소/도메인 검증 → 해당 리전에서 SMTP 자격 증명 생성. 샌드박스는 수신자 검증 또는 프로덕션 액세스 필요 | Spring: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT=587`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `SMTP_FROM` |
 | 비공개 그림 저장소 | [AWS S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/creating-bucket.html) 또는 S3 호환 스토리지에서 버킷 생성 → 공개 차단·암호화 → 전용 역할/서비스 계정에 `drawings/*`의 `GetObject`,`PutObject`,`DeleteObject`만 허용. 버전 관리 사용 시 이전 버전 삭제/수명 주기 설정 | Spring: `DRAWING_S3_BUCKET`, `AWS_REGION`, 필요 시 `DRAWING_S3_ENDPOINT`; 역할 자격증명 또는 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
 | Spring → FastAPI | 발급 사이트 없음. 로컬에서 무작위 공유 비밀 생성 | 두 프로세스: 동일한 `AI_TOKEN`; Spring만 `AI_URL` |
-| 학생용 외부 대화 | 학교가 연령·처리 목적·보관·이전·위탁 조건을 승인한 제공자의 **전용 HTTPS 어댑터**를 준비하고 그 어댑터에서 서버 토큰을 발급. 일반 Gemini 키를 이 자리에 넣지 않음 | FastAPI: `CONVERSATION_MODE=approved-provider`, `PROVIDER_REVIEWED=1`, `APPROVED_CONVERSATION_URL`, `APPROVED_CONVERSATION_TOKEN`. Spring: `AI_PROVIDER_NOTICE`. 학생이 내 설정에서 별도 동의해야 호출 |
-| Gemini 성인 합성 평가만 | [Google AI Studio API Keys](https://aistudio.google.com/app/apikey)에 로그인 → 평가용 프로젝트 선택/생성 → **Create API key**. [현재 키 안내](https://aistudio.google.com/docs/api-key) 확인 | **격리된 성인 평가 프로세스만** `GEMINI_API_KEY`, `SYNTHETIC_ADULT_EVAL=1`, `python eval_gemini_synthetic.py`. 테스트는 코드에 포함된 고정 합성 문장만 보냄 |
-| KoBERT 게시글·댓글 감정 분류(합성 데모) | API 키 없음. README의 모델 설치·다운로드 명령 실행 | FastAPI: `KOBERT_EMOTION_ENABLED=1`; 별도 모델 키나 추가 학습 불필요. Spring은 demo 프로필 |
-| 위기 문맥 KoBERT·CLIP | 공개 코드/가중치는 보통 API 키 없음. 승인된 KoBERT 헤드와 검토된 CLIP 설정을 준비 | FastAPI: `KOBERT_APPROVED_HEAD`, `CLIP_ENABLED`, `CLIP_T`, `CLIP_M`, `CLIP_POLICY_VERSION`. `DRAWING_SCORING`은 기본 `false` 유지 |
+| 그림·문장 분석 및 틈새 대화 | 이용 조건과 데이터 처리 정책을 확인한 멀티모달 Chat Completions 호환 제공자에서 발급 | FastAPI: `AI_PROVIDER_API_KEY`, `AI_PROVIDER_CHAT_COMPLETIONS_URL`, `AI_PROVIDER_MODEL`. Spring: `AI_PROVIDER_NOTICE` |
 
 DataZoom과 Wee 기관 검색은 [DataZoom](https://datazoom.kfsp.or.kr/main.do)·[Wee 기관찾기](https://www.wee.go.kr/center?menuId=MENU002100100000000)를 참고해 학교 담당자가 확인합니다. 현재 프로젝트는 두 사이트에서 자동 수집하지 않으며, 별도 키 등록도 없습니다. 정서·행동특성검사 공개표는 CSV 등록이라 키가 없습니다.
 
 ## 그림·문장 분석과 틈새 챗봇에 같은 외부 AI 연결
 
-이 경로는 **학교가 학생 이용과 학생 데이터 처리를 승인한** 멀티모달 Chat Completions 호환 배포에 연결합니다. 제공자는 PNG `image_url` 데이터, JSON 응답 형식과 `max_completion_tokens`를 지원해야 합니다. Gemini AI Studio 성인 평가용 키는 이 경로에 사용하지 않습니다. 학교가 승인한 엔드포인트와 모델을 한 번 설정하면 이후에는 API 키만 교체하면 됩니다.
+이 경로는 **학교가 학생 이용과 학생 데이터 처리를 승인한** 멀티모달 Chat Completions 호환 배포에 연결합니다. 제공자는 PNG `image_url` 데이터, JSON 응답 형식과 `max_completion_tokens`를 지원해야 합니다. 학교가 승인한 엔드포인트와 모델을 한 번 설정하면 이후에는 API 키만 교체하면 됩니다.
 
 **FastAPI를 띄울 터미널 또는 배포 Secret에 설정** (아래 `Read-Host -MaskInput`은 PowerShell 7):
 
 ```powershell
 $env:AI_TOKEN = Read-Host 'Spring과 공유하는 내부 비밀(32자 이상)' -MaskInput
-$env:CONVERSATION_MODE = 'approved-provider'
-$env:PROVIDER_REVIEWED = '1'
 $env:AI_PROVIDER_CHAT_COMPLETIONS_URL = '<학교 승인 HTTPS 전체 Chat Completions URL>'
 $env:AI_PROVIDER_MODEL = '<해당 배포의 멀티모달 모델 ID>'
 $env:AI_PROVIDER_API_KEY = Read-Host '외부 AI API 키' -MaskInput
 python ai/app.py
 ```
 
-**Spring 프로세스**에는 같은 `AI_TOKEN`과 `AI_URL=http://127.0.0.1:8001`(별도 호스트라면 내부 주소), `AI_EXTERNAL_ANALYSIS=true`, `AI_PROVIDER_NOTICE`(공급자·모델·전송 항목·목적·보관·철회 방법이 담긴 승인 고지)를 설정하고 이 브랜치 소스로 빌드한 서버를 실행합니다. 외부 API 키는 Spring이나 웹에 넣지 않습니다. `START-DEMO.cmd`와 기본 데모 실행은 이 연결을 켜지 않습니다.
+**Spring 프로세스**에는 같은 `AI_TOKEN`과 `AI_URL=http://127.0.0.1:8001`(별도 호스트라면 내부 주소), `AI_PROVIDER_NOTICE`(공급자·모델·전송 항목·목적·보관·철회 방법이 담긴 승인 고지)를 설정하고 이 브랜치 소스로 빌드한 서버를 실행합니다. 외부 API 키는 Spring이나 웹에 넣지 않습니다. 키나 서버 설정이 없으면 분석은 사용 불가 상태가 되고, 대화는 안전 안내를 계속 제공하지만 AI 답변을 생성하지 않습니다. 데모를 실행할 때도 Spring 환경 변수는 같으며, 데모에는 실제 학생 자료를 입력하지 마세요.
 
 학생은 **개인정보 설정**에서 그림, 일지, 본인이 작성한 게시글·댓글, 외부 AI 대화 전송에 각각 동의할 수 있습니다. 그림은 **그림 저장** 후, 문장은 기존 저장·게시 절차 후 분석 큐로 들어갑니다. 다른 사람의 글, 조회나 공감 내역은 외부로 보내지 않습니다. 기존 로컬 분석 동의는 외부 전송 동의로 승계되지 않으며, 제공자·모델·처리 조건이 바뀌면 `AI_PROVIDER_NOTICE`도 갱신해 새 동의를 받아야 합니다.
 
 외부 AI는 문장과 그림에 대해 관찰된 단서에만 0/1점을 제안합니다. 그림 점수는 그림 속 장면의 점수이지 학생의 위험 점수가 아니며, 운영 집계 반영용 `DRAWING_SCORING`은 기본값 `false`를 유지하세요. 대화 중 안전 안내는 외부 AI 연결이 없어도 동작합니다. 교사 알림은 학생이 교사와 보낼 문장을 직접 정하고 **동의하고 보내기**를 눌렀을 때만 전송됩니다.
-
-## 틈새와 틈새대화 · Gemini 연결 진단
-
-[Google AI Studio Gemini API 추가 약관(연령 요건)](https://aistudio.google.com/docs/terms#age-requirements)은 만 18세 미만을 대상으로 하거나 접근할 가능성이 있는 앱에 이 API를 사용하는 것을 제한합니다. 틈새의 학생용 대화는 `GEMINI_API_KEY`를 읽거나, 그 키로 학생 대화를 전송하지 않습니다. `START-DEMO.cmd`는 외부 AI 연결을 끕니다.
-
-성인 개발자가 격리된 환경에서 발급받은 키를 확인하려면 아래를 실행하세요. FastAPI 의존성 설치가 필요하며, 스크립트는 현재 프로세스 또는 Windows 사용자 범위의 `GEMINI_API_KEY`를 임시로 가져옵니다. 키를 인자로 전달하거나 출력하지 않습니다.
-
-```powershell
-# 모델 조회만: 합성 대화 또한 보내지 않습니다.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-gemini.ps1 -ConfirmAdultSynthetic -MetadataOnly
-# 고정된 가상 문장 하나로 실제 생성 응답을 점검합니다. 쿼터가 사용될 수 있습니다.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-gemini.ps1 -ConfirmAdultSynthetic -Case reply
-```
-
-기본 모델은 `gemini-3.6-flash`이고 성인 진단 환경에서만 `GEMINI_EVAL_MODEL`로 명시적으로 변경할 수 있습니다. 예를 들어 `$env:GEMINI_EVAL_MODEL='gemini-3.5-flash-lite'`를 지정하면 Flash-Lite로 같은 합성 점검을 실행합니다. 모델 조회 성공 후 생성이 타임아웃이면 키가 미등록인 것이 아니라 생성 응답을 받지 못한 상태입니다. 같은 키를 학생 앱 설정에 넣어 해결하지 마세요.
-
-학생용 외부 AI가 필요하면 학교가 연령·개인정보 처리 조건을 검토한 HTTPS 어댑터를 연결해야 합니다. Spring에는 `AI_URL`, `AI_TOKEN`, `AI_PROVIDER_NOTICE`, FastAPI에는 동일한 `AI_TOKEN`, `CONVERSATION_MODE=approved-provider`, `PROVIDER_REVIEWED=1`, `APPROVED_CONVERSATION_URL`, `APPROVED_CONVERSATION_TOKEN`을 설정합니다. 학생이 해당 고지에 동의하기 전에는 대화 원문을 전송하지 않습니다. `외부 AI 사용 설정됨`은 Spring과 내부 FastAPI 설정 확인을 뜻하며 외부 모델 호출 성공을 보장하지 않습니다. 장애 시 기본 도움 안내·로컬 초안·상담 요청은 계속 사용할 수 있습니다.
 
 ## 1. 안전하게 서버에 넣기
 

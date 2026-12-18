@@ -12,8 +12,6 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def configuration():
-    if os.getenv('PROVIDER_REVIEWED') != '1':
-        return None
     endpoint = os.getenv('AI_PROVIDER_CHAT_COMPLETIONS_URL', '').strip()
     key = os.getenv('AI_PROVIDER_API_KEY', '').strip()
     model = os.getenv('AI_PROVIDER_MODEL', '').strip()
@@ -21,8 +19,7 @@ def configuration():
         parsed = urlsplit(endpoint)
         host = (parsed.hostname or '').lower().rstrip('.')
         _ = parsed.port
-        if (parsed.scheme != 'https' or not host or host in ('googleapis.com', 'google.com')
-                or host.endswith(('.googleapis.com', '.google.com')) or parsed.username is not None
+        if (parsed.scheme != 'https' or not host or parsed.username is not None
                 or parsed.password is not None or parsed.query or parsed.fragment):
             return None
     except ValueError:
