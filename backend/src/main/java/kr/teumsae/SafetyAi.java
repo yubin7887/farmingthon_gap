@@ -79,5 +79,5 @@ class SafetyAi {
 @RestController @RequestMapping("/api/v1")
 class Help {
     @GetMapping("/help/resources") Object help(){return m("version",GUIDANCE,"resources",List.of(m("label","응급 위험 · 112 / 119","description","지금 다칠 위험이 있거나 안전이 위협받는 경우","url","tel:112","secondaryUrl","tel:119"),m("label","자살예방 상담전화 109","description","24시간 전화 상담","url","tel:109"),m("label","청소년상담 1388","description","청소년과 보호자를 위한 상담","url","tel:1388")));}
-    @GetMapping("/policies/current") Object policies(){return m("version",NOTICE,"purposes",PURPOSES,"supportNotice","선택한 교사에게 학생의 이름과 확정한 문장만 전달합니다. 개인 기록과 AI 해석은 전달하지 않습니다.","analysisNotice","동의한 내용만 분석에 사용되며, 설정에서 언제든지 철회할 수 있습니다.");}
+    @GetMapping("/policies/current") Object policies(){return m("version",NOTICE,"purposes",PURPOSES,"supportNotice","선택한 교사에게 학생의 이름, 확정한 문장, 선택한 확인 요청을 전달합니다. 개인 점수와 개인 기록, AI 해석은 전달하지 않습니다.","analysisNotice","동의한 내용만 분석에 사용되며, 설정에서 언제든지 철회할 수 있습니다.");}
 }

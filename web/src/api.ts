@@ -2,13 +2,13 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
 export const moods=[['JOY','기뻐요','😊','#feeab7'],['CALM','편안해요','😌','#d7f1df'],['WORRIED','걱정돼요','😟','#ffead9'],['SAD','슬퍼요','😢','#dfe8ff'],['EXCITED','신나요','😄','#f9ddf1']] as const;
 export type Mood=typeof moods[number][0];
-export type Role='STUDENT'|'TEACHER'|'SCHOOL_ADMIN'|'MODERATOR';
+export type Role='STUDENT'|'TEACHER'|'SCHOOL_ADMIN'|'TEST_OPERATOR';
 export type Me={id:string;name:string;role:Role;schoolName:string;className:string|null};
 export type List<T>={items:T[],nextCursor:string|null};
 export type Safety={kind:'IMMEDIATE_GUIDANCE'|'CHECK_IN';message:string;guidanceVersion:string;expiresAt:string};
 export type Entry={id:string;title:string;text:string;createdAt:string;version:number;own:boolean;reactionCount:number;commentCount:number;viewCount:number;reacted:boolean};
 export type Comment=Pick<Entry,'id'|'text'|'createdAt'|'version'|'own'>;
-export type SupportItem={id:string;teacherName?:string;studentName?:string;message:string;status:string;version:number;createdAt:string;updatedAt:string;history:{status:string;at:string}[]};
+export type SupportItem={id:string;teacherName?:string;studentName?:string;message:string;urgency:'STANDARD'|'QUICK_CHECK';status:string;version:number;createdAt:string;updatedAt:string;history:{status:string;at:string}[]};
 export const stateNames:Record<string,string>={SENT:'전송 완료',ACKNOWLEDGED:'교사 확인',SCHEDULING:'일정 협의',COMPLETED:'처리 완료',DISABLED:'분석 꺼짐',PENDING:'분석 대기 중',READY:'분석 완료',UNAVAILABLE:'분석할 수 없음'};
 export class ApiError extends Error{constructor(public status:number,public code:string,message:string){super(message)}}
 const base='/api/v1';let csrf:Promise<string>|undefined;let privateRequests=new AbortController();

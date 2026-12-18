@@ -31,14 +31,14 @@ class Auth {
     record Identity(String id,int epoch) implements Serializable{}
     private final Api a; private final PasswordEncoder passwords; private final HttpSessionSecurityContextRepository sessions;
     private final Limits limits; private final ObjectProvider<JavaMailSender> mail; private final String from; private final Totp totp;
-    private final String dummy;
-    Auth(Api a,PasswordEncoder p,HttpSessionSecurityContextRepository s,Limits l,ObjectProvider<JavaMailSender> mail,@Value("${app.smtp-from:}") String from,Totp totp){this.a=a;passwords=p;sessions=s;limits=l;this.mail=mail;this.from=from;this.totp=totp;dummy=p.encode(token());}
+    private final String dummy; private final ObjectProvider<SafetyFixtures> fixtures;
+    Auth(Api a,PasswordEncoder p,HttpSessionSecurityContextRepository s,Limits l,ObjectProvider<JavaMailSender> mail,@Value("${app.smtp-from:}") String from,Totp totp,ObjectProvider<SafetyFixtures> fixtures){this.fixtures=fixtures;this.a=a;passwords=p;sessions=s;limits=l;this.mail=mail;this.from=from;this.totp=totp;dummy=p.encode(token());}
     @GetMapping("/csrf") Object csrf(CsrfToken t){return m("token",t.getToken(),"headerName",t.getHeaderName());}
     @PostMapping("/signup") @Transactional Object signup(@RequestBody Map<String,Object> in,HttpServletRequest q){
         limits.take("signup:"+q.getRemoteAddr(),12,3600);
         var code=value(in,"inviteCode",100);var email=email(in);var pass=password(in);var name=value(in,"name",80);
         var invitation=a.one("select * from invitations where code_hash=? and expires_at>? and used_at is null and revoked=false for update",hash(code),a.now());
-        if(invitation==null)throw bad("사용 가능한 학교 초대가 아닙니다.");
+        if(invitation==null||!Set.of("STUDENT","TEACHER").contains(s(invitation,"role")))throw bad("사용 가능한 학교 초대가 아닙니다.");
         String id=id(),role=s(invitation,"role"),guardian=b(invitation,"guardian_required")?"PENDING":"NOT_REQUIRED";
         a.db.update("insert into members (id,school_id,class_id,email,password_hash,name,role,approved,guardian) values(?,?,?,?,?,?,?,?,?)",id,s(invitation,"school_id"),s(invitation,"class_id"),email,passwords.encode(pass),name,role,!"TEACHER".equals(role),guardian);
         a.db.update("update invitations set used_at=? where code_hash=?",a.now(),hash(code));
@@ -47,7 +47,7 @@ class Auth {
     @PostMapping("/login") Object login(@RequestBody Map<String,Object> in,HttpServletRequest q,HttpServletResponse r){
         var email=email(in);String pass=rawPassword(in);if(pass.getBytes(StandardCharsets.UTF_8).length>72)throw error(401,"UNAUTHENTICATED","이메일 또는 비밀번호를 확인해 주세요.");limits.take("login-ip:"+q.getRemoteAddr(),45,300);limits.take("login-user:"+hash(email),10,300);
         var u=a.one("select * from members where email=?",email);
-        if(!passwords.matches(pass,u==null?dummy:s(u,"password_hash")) || u==null || !b(u,"enabled"))throw error(401,"UNAUTHENTICATED","이메일 또는 비밀번호를 확인해 주세요.");
+        if(!passwords.matches(pass,u==null?dummy:s(u,"password_hash")) || u==null || !b(u,"enabled") || !roleAllowed(u))throw error(401,"UNAUTHENTICATED","이메일 또는 비밀번호를 확인해 주세요.");
         if(!b(u,"approved"))throw error(403,"APPROVAL_PENDING","학교의 계정 승인을 기다리고 있습니다.");
         if(same(u,"guardian","PENDING"))throw error(403,"GUARDIAN_PENDING","학교의 법정대리인 확인을 기다리고 있습니다.");
         if(!same(u,"role","STUDENT")){
@@ -56,7 +56,7 @@ class Auth {
         }
         signIn(q,r,u);return m("status","SIGNED_IN");
     }
-    @GetMapping("/me") Object me(){var u=a.user();var school=a.one("select name from schools where id=?",u.school());var cls=a.one("select name from classes where id=?",u.cls());return m("id",u.id(),"name",u.name(),"role",u.role(),"schoolName",school.get("name"),"className",cls==null?null:cls.get("name"));}
+    @GetMapping("/me") Object me(){var u=a.user("STUDENT","TEACHER","SCHOOL_ADMIN",SafetyFixtures.ROLE);if(!LIVE_ROLES.contains(u.role())&&fixtures.getIfAvailable()==null)throw forbidden();var school=a.one("select name from schools where id=?",u.school());var cls=a.one("select name from classes where id=?",u.cls());return m("id",u.id(),"name",u.name(),"role",u.role(),"schoolName",school.get("name"),"className",cls==null?null:cls.get("name"));}
     @PostMapping("/logout") Object logout(HttpServletRequest q,HttpServletResponse r){if(q.getSession(false)!=null)q.getSession(false).invalidate();SecurityContextHolder.clearContext();r.setHeader("Clear-Site-Data","\"cache\", \"storage\"");return m("status","SIGNED_OUT");}
     @PostMapping("/mfa/enroll") Object enroll(HttpServletRequest q){var u=pending(q);if(u.get("totp_secret")!=null)throw conflict();var h=q.getSession();String seed=(String)h.getAttribute("totpSeed");if(seed==null){seed=totp.generate();h.setAttribute("totpSeed",seed);}return m("secret",seed,"period",30,"digits",6,"issuer","틈새");}
     @PostMapping("/mfa/verify") @Transactional Object verify(@RequestBody Map<String,Object> in,HttpServletRequest q,HttpServletResponse r){
@@ -67,7 +67,8 @@ class Auth {
         if(slot<0 || slot<=((Number)u.get("totp_last")).longValue())throw bad("새 인증 코드를 확인해 주세요.");
         a.db.update("update members set totp_secret=?,totp_last=? where id=?",stored==null?totp.encrypt(seed):stored,slot,id);signIn(q,r,u);return m("status","SIGNED_IN");
     }
-    Map<String,Object> pending(HttpServletRequest q){var h=q.getSession(false);if(h==null||!(h.getAttribute("pendingAt") instanceof Long t)||a.clock.instant().getEpochSecond()>t+300)throw error(401,"UNAUTHENTICATED","다시 로그인해 주세요.");var u=a.one("select * from members where id=? and enabled=true and approved=true",h.getAttribute("pending"));if(u==null||!same(u,"auth_epoch",h.getAttribute("pendingEpoch")))throw forbidden();return u;}
+    Map<String,Object> pending(HttpServletRequest q){var h=q.getSession(false);if(h==null||!(h.getAttribute("pendingAt") instanceof Long t)||a.clock.instant().getEpochSecond()>t+300)throw error(401,"UNAUTHENTICATED","다시 로그인해 주세요.");var u=a.one("select * from members where id=? and enabled=true and approved=true",h.getAttribute("pending"));if(u==null||!roleAllowed(u)||!same(u,"auth_epoch",h.getAttribute("pendingEpoch")))throw forbidden();return u;}
+    boolean roleAllowed(Map<String,Object> u){return LIVE_ROLES.contains(s(u,"role"))||fixtures.getIfAvailable()!=null&&same(u,"role",SafetyFixtures.ROLE)&&same(u,"id",SafetyFixtures.OPERATOR);}
     private void newSession(HttpServletRequest q){if(q.getSession(false)!=null)q.getSession(false).invalidate();q.getSession(true);SecurityContextHolder.clearContext();}
     private void signIn(HttpServletRequest q,HttpServletResponse r,Map<String,Object> u){newSession(q);var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new Identity(s(u,"id"),n(u,"auth_epoch")),null,List.of()));SecurityContextHolder.setContext(context);sessions.saveContext(context,q,r);}
     @PostMapping("/password-reset/request") @Transactional Object reset(@RequestBody Map<String,Object> in,HttpServletRequest q){

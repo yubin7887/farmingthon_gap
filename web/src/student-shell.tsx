@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowLeftRight,BookOpen,ChevronDown,Compass,LogOut,MessageCircle,Settings,ShieldCheck} from 'lucide-react';
 import {Link,Navigate,Route,Routes,useLocation,useNavigate} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
-import {api,clearSession,type Me,useAction} from './api';
+import {api,ask,clearSession,type Me,useAction} from './api';
 import {Community,PostDetail} from './community';
 import {Journal} from './journal';
 import {ChatWidget} from './chat';
@@ -39,7 +39,7 @@ export function StudentShell({me}:{me:Me}) {
       <button className="profile-button" type="button" ref={trigger} onClick={()=>setOpen(v=>!v)} aria-label="내 프로필" aria-expanded={open} aria-controls="student-profile-links"><span className="avatar" aria-hidden="true">{me.name.slice(0,1)}</span><span className="profile-name">{me.name}</span><ChevronDown size={14} aria-hidden="true"/></button>
       <div className="profile-links" id="student-profile-links" hidden={!open}>
        <p className="profile-identity">{me.name}<small>{me.schoolName}</small></p>
-       <nav aria-label="내 프로필"><Link to="/settings"><Settings size={17}/> 내 설정</Link><Link to="/guide"><Compass size={17}/> 서비스 이용 가이드</Link></nav>
+       <nav aria-label="내 프로필"><Link to="/support">학교 상담 요청</Link><Link to="/help">지금 도움 받기</Link><Link to="/settings"><Settings size={17}/> 내 설정</Link><Link to="/guide"><Compass size={17}/> 서비스 이용 가이드</Link></nav>
        <button type="button" onClick={logout} disabled={a.busy}><LogOut size={17}/> 로그아웃</button>
        <Feedback message={a.message}/>
       </div>
@@ -48,11 +48,19 @@ export function StudentShell({me}:{me:Me}) {
    </div>
   </header>
   <main id="main" className="content student-content">
+   {location.pathname!=='/support'&&<PersonalSupportOffer/>}
    <StudentRoutes/>
    <footer className="footer student-footer"><span>© 틈새 · 학교 익명 커뮤니티와 개인 기록장</span></footer>
   </main>
   <ChatWidget open={chatOpen} onOpenChange={setChatOpen}/>
  </div>;
+}
+
+function PersonalSupportOffer(){
+ const a=useAction();const q=ask<{eligible:boolean;suggestionId:string|null}>('/support/suggestion');
+ useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible')void q.refetch()};const timer=setInterval(refresh,60_000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};},[q.refetch]);
+ if(!q.data?.eligible)return null;
+ return <section className="suggestion" aria-label="나에게만 보이는 상담 제안"><div><strong>요즘 마음을 함께 나눠 볼까요?</strong><p>최근 기록을 바탕으로 나에게만 보이는 제안이에요. 선생님에게 자동으로 보내지 않아요.</p></div><Link className="button primary small" to="/support">상담 알아보기</Link><Link className="button small" to="/help">지금 도움 받기</Link><button className="button small" disabled={a.busy} onClick={()=>a.act(()=>api('/support/suggestion/dismissals','POST',{suggestionId:q.data!.suggestionId}),undefined,['/support/suggestion'])}>오늘은 괜찮아요</button><Feedback message={a.message}/></section>;
 }
 
 function StudentRoutes(){

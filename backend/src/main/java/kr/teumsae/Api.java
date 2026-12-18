@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 class Api {
     static final ZoneId KST=ZoneId.of("Asia/Seoul");
     static final String NOTICE="2026-01", GUIDANCE="2026-01";
+    static final Set<String> LIVE_ROLES=Set.of("STUDENT","TEACHER","SCHOOL_ADMIN");
     static final Set<String> MOODS=Set.of("JOY","CALM","WORRIED","SAD","EXCITED"), PURPOSES=Set.of("DRAWING_IMAGE_ANALYSIS","PRIVATE_NOTE_ANALYSIS","COMMUNITY_TEXT_ANALYSIS",Chat.PURPOSE);
     static final SecureRandom RANDOM=new SecureRandom();
     final JdbcTemplate db; final Clock clock;
@@ -27,7 +28,7 @@ class Api {
         var r=one("select * from members where id=? and enabled=true and approved=true",i.id());
         if(r==null || !same(r,"auth_epoch",i.epoch()) || "PENDING".equals(r.get("guardian")))throw error(401,"UNAUTHENTICATED","다시 로그인하거나 학교에 승인 상태를 확인해 주세요.");
         var m=new Member(s(r,"id"),s(r,"school_id"),s(r,"class_id"),s(r,"name"),s(r,"role"),n(r,"auth_epoch"));
-        if(roles.length>0 && !Arrays.asList(roles).contains(m.role))throw forbidden(); return m;
+        if(roles.length==0 ? !LIVE_ROLES.contains(m.role) : !Arrays.asList(roles).contains(m.role))throw forbidden(); return m;
     }
     void lock(Member m){var r=one("select auth_epoch,enabled,approved,guardian from members where id=? for update",m.id);if(r==null||!same(r,"auth_epoch",m.epoch)||!b(r,"enabled")||!b(r,"approved")||same(r,"guardian","PENDING"))throw error(401,"UNAUTHENTICATED","다시 로그인해 주세요.");}
     boolean consent(String id,String purpose){return consent(id,purpose,NOTICE);}
