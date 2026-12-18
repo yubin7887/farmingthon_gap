@@ -15,6 +15,9 @@ class Support {
     Support(Api a,Limits l,@Value("${app.drawing-scoring:false}") boolean ds){this.a=a;limits=l;drawingScoring=ds;}
     @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' order by m.name",u.school(),u.cls()).stream().map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
     static final int OFFER_THRESHOLD=3;
+    @GetMapping("/support/check-in") @Transactional(readOnly=true) Object checkIn(){
+        var u=a.user("STUDENT");var days=breakdown(u.id(),a.today());return m("suggested",days.stream().mapToInt(day->n(day,"points")).sum()>=OFFER_THRESHOLD);
+    }
     boolean usesDrawingPoints(){return drawingScoring;}
     List<Map<String,Object>> breakdown(String id,LocalDate until){
         var from=until.minusDays(6);var feelings=new HashSet<LocalDate>();var text=new HashSet<LocalDate>();var drawings=new HashSet<LocalDate>();
@@ -23,7 +26,7 @@ class Support {
         if(note||draw)for(var r:a.db.queryForList("select day,kind,excluded from journal where member_id=? and day between ? and ? and not deleted and signal=true and analysis_state='READY'",id,from,until)){
             var d=LocalDate.parse(s(r,"day"));if(note&&same(r,"kind","NOTE"))text.add(d);if(draw&&same(r,"kind","DRAWING")&&!b(r,"excluded"))drawings.add(d);}
         var first=from.atStartOfDay(KST).toOffsetDateTime();var last=until.plusDays(1).atStartOfDay(KST).toOffsetDateTime();
-        if(a.consent(id,"COMMUNITY_TEXT_ANALYSIS"))for(var r:a.db.queryForList("select created_at from posts where author_id=? and signal and not deleted and not hidden and created_at>=? and created_at<? union all select c.created_at from comments c join posts p on p.id=c.post_id where c.author_id=? and c.signal and not c.deleted and not p.deleted and not p.hidden and c.created_at>=? and c.created_at<?",id,first,last,id,first,last))text.add(stamp(r.get("created_at")).toLocalDate());
+        if(a.consent(id,"COMMUNITY_TEXT_ANALYSIS"))for(var r:a.db.queryForList("select created_at from posts where author_id=? and signal and analysis_state='READY' and not deleted and not hidden and created_at>=? and created_at<? union all select c.created_at from comments c join posts p on p.id=c.post_id where c.author_id=? and c.signal and c.analysis_state='READY' and not c.deleted and not p.deleted and not p.hidden and c.created_at>=? and c.created_at<?",id,first,last,id,first,last))text.add(stamp(r.get("created_at")).toLocalDate());
         for(var r:a.db.queryForList("select c.created_at from chat_messages c join chat_sessions s on s.id=c.session_id where s.member_id=? and c.signal and c.created_at>=? and c.created_at<?",id,first,last))text.add(stamp(r.get("created_at")).toLocalDate());
         var days=new ArrayList<Map<String,Object>>();for(var d=from;!d.isAfter(until);d=d.plusDays(1)){
             int mood=feelings.contains(d)?1:0, words=text.contains(d)?1:0, picture=drawings.contains(d)?1:0;

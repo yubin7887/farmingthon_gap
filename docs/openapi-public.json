@@ -3070,6 +3070,269 @@
         }
       }
     },
+    "/journal/days/{date}/analysis-retry": {
+      "post": {
+        "operationId": "post_journal_days__date__analysis_retry",
+        "tags": [
+          "journal"
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "NOTE",
+                      "DRAWING"
+                    ]
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "source",
+                  "expectedVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "analysisState": {
+                      "$ref": "#/components/schemas/AnalysisState"
+                    }
+                  },
+                  "required": [
+                    "analysisState"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{postId}/analysis-retry": {
+      "post": {
+        "operationId": "post_posts__postId__analysis_retry",
+        "tags": [
+          "posts"
+        ],
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Version"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "analysisState": {
+                      "$ref": "#/components/schemas/AnalysisState"
+                    }
+                  },
+                  "required": [
+                    "analysisState"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{postId}/comments/{commentId}/analysis-retry": {
+      "post": {
+        "operationId": "post_posts__postId__comments__commentId__analysis_retry",
+        "tags": [
+          "posts"
+        ],
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Version"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "analysisState": {
+                      "$ref": "#/components/schemas/AnalysisState"
+                    }
+                  },
+                  "required": [
+                    "analysisState"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/support/check-in": {
+      "get": {
+        "operationId": "get_support_check_in",
+        "tags": [
+          "support"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "suggested": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "suggested"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/posts/{postId}/emotion-analysis": {
       "post": {
         "operationId": "post_posts__postId__emotion_analysis",
@@ -5979,6 +6242,7 @@
         "tags": [
           "platform"
         ],
+        "description": "demo 프로필 합성 학급/고정 합성 계정만 조회합니다.",
         "parameters": [
           {
             "name": "schoolId",
@@ -6013,6 +6277,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "syntheticOnly": {
+                      "const": true
+                    },
                     "date": {
                       "type": "string",
                       "format": "date"
@@ -6093,6 +6360,7 @@
                     }
                   },
                   "required": [
+                    "syntheticOnly",
                     "date",
                     "threshold",
                     "drawingScoring",

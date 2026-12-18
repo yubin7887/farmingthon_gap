@@ -2,14 +2,15 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react
 import {ArrowRight,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,Eraser,PenTool,Undo2,Trash2} from 'lucide-react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
-import {api,ask,kst,moods,type List,type Mood} from './api';
+import {api,ask,kst,moods,type List,type Mood,type Safety,useAction} from './api';
 import {Empty,Feedback,Heading,Load,MoodPicker,Panel} from './ui';
 import {SaveIndicator,useAutosave} from './autosave';
+import {AnalysisStatus,PrivateSafetyNotice,checkInPath,useAnalysisPoll,type AnalysisState} from './analysis-status';
 import {MoodFace} from './mood-face';
 
 type TextEntry={version:number;text:string};
-type Drawing={version:number};
-type Day={date:string;mood:Mood|null;drawing:Drawing|null;note:TextEntry|null;summary:TextEntry|null};
+type Drawing={version:number;analysisState:AnalysisState;excludedFromSuggestion:boolean};
+type Day={date:string;mood:Mood|null;drawing:Drawing|null;note:TextEntry|null;summary:TextEntry|null;noteAnalysisState:AnalysisState};
 type Month={days:{date:string;mood:Mood|null;entryCount:number}[]};
 
 export function Journal(){
@@ -20,6 +21,9 @@ export function Journal(){
  const previous=useRef<{rect:DOMRect;color:string}|null>(null),motion=useRef<Animation|null>(null),focusDate=useRef<string|null>(null);
  const q=ask<Month>(selected?undefined:'/journal/month?month='+month);
  const day=ask<Day>(selected?'/journal/days/'+selected:undefined);
+ const client=useQueryClient();
+ const pending=day.data?.drawing?.analysisState==='PENDING'||day.data?.noteAnalysisState==='PENDING';
+ useAnalysisPoll(pending,()=>{if(!day.isFetching)void day.refetch().then(r=>{if(r.data?.drawing?.analysisState!=='PENDING'&&r.data?.noteAnalysisState!=='PENDING')void client.invalidateQueries({queryKey:[checkInPath]});});});
  const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),count=new Date(Date.UTC(y,m,0)).getUTCDate();
  function move(amount:number){setMonth(new Date(Date.UTC(y,m-1+amount,1)).toISOString().slice(0,7));}
  function changeDate(date:string|null){
@@ -85,11 +89,13 @@ function useDayCache(path:string,date:string){
    return {...old,days:day?old.days.map(row=>row.date===date?next:row):[...old.days,next]};
   });
   void client.invalidateQueries({queryKey:monthKey});
+  void client.invalidateQueries({queryKey:[checkInPath]});
  };
 }
 
 function DayEditor({data}:{data:Day}){
  const path=`/journal/days/${data.date}`,patch=useDayCache(path,data.date);
+ const [safety,setSafety]=useState<Safety|null>(null);const action=useAction();
  const [mood,setMood]=useState(data.mood),[folded,setFolded]=useState(false);
  const moodToggle=useRef<HTMLButtonElement>(null),picker=useRef<HTMLDivElement>(null),moveFocus=useRef(false);
  const current=moods.find(([value])=>value===mood);
@@ -116,19 +122,19 @@ function DayEditor({data}:{data:Day}){
     <MoodPicker value={mood} onChange={updateMood} onReselect={()=>fold(true)}/>
    </div>
   </section>
-  <div className="journal-day-content">
+  <div className="journal-day-content"><PrivateSafetyNotice notice={safety}/>
    {moodSave.status.state==='failed'&&<SaveIndicator {...moodSave}/>}
    <div className="journal-day-columns">
     <Panel title="커뮤니티 활동" className="journal-activity"><Activity date={data.date} path={path}/></Panel>
-    <Panel title="드로잉" className="journal-drawing"><DrawingPad path={path} drawing={data.drawing} onSaved={drawing=>patch({drawing})}/></Panel>
+    <Panel title="드로잉" className="journal-drawing"><DrawingPad path={path} drawing={data.drawing} onSaved={drawing=>patch({drawing})}/>{data.drawing&&<><AnalysisStatus state={data.drawing.analysisState} url={path+'/analysis-retry'} payload={{source:'DRAWING',expectedVersion:data.drawing.version}} keys={[path]} label="그림 분석"/><button type="button" className="button small" disabled={action.busy} onClick={()=>action.act(()=>api(path+'/analysis-corrections',data.drawing!.excludedFromSuggestion?'DELETE':'PUT',{source:'DRAWING',sourceVersion:data.drawing!.version}),undefined,[path,checkInPath])}>{data.drawing.excludedFromSuggestion?'도움 제안에 다시 반영':'도움 제안에서 제외'}</button><Feedback message={action.message}/></>}</Panel>
    </div>
-   <Panel title="일지" className="journal-note"><TextEditor path={path+'/note'} entry={data.note} label="이날의 일지" onSaved={note=>patch({note})}/></Panel>
+   <Panel title="일지" className="journal-note"><TextEditor path={path+'/note'} entry={data.note} label="이날의 일지" onSaved={(note,noteAnalysisState)=>patch({note,noteAnalysisState:noteAnalysisState??'DISABLED'})} onSafety={setSafety}/>{data.note&&<AnalysisStatus state={data.noteAnalysisState} url={path+'/analysis-retry'} payload={{source:'NOTE',expectedVersion:data.note.version}} keys={[path]} label="일지 문장 분석"/>}</Panel>
    {data.summary&&<Panel title="저장한 메모" className="journal-note"><TextEditor path={path+'/summary'} entry={data.summary} label="저장한 메모" onSaved={summary=>patch({summary})}/></Panel>}
   </div>
  </>;
 }
 
-function TextEditor({path,entry,label,onSaved}:{path:string;entry:TextEntry|null;label:string;onSaved:(entry:TextEntry|null)=>void}){
+function TextEditor({path,entry,label,onSaved,onSafety}:{path:string;entry:TextEntry|null;label:string;onSaved:(entry:TextEntry|null,state?:AnalysisState)=>void;onSafety?:(notice:Safety)=>void}){
  const [text,setText]=useState(entry?.text??''),version=useRef(entry?.version??0);
  const save=useAutosave(async(next:string)=>{
   if(!next.trim()){
@@ -136,8 +142,8 @@ function TextEditor({path,entry,label,onSaved}:{path:string;entry:TextEntry|null
    await api(path,'DELETE',{expectedVersion:version.current});
    version.current=0;onSaved(null);return;
   }
-  const r=await api<TextEntry>(path,'PUT',{text:next,expectedVersion:version.current});
-  version.current=r.version;onSaved({version:r.version,text:r.text});
+  const r=await api<TextEntry & {analysisState?:AnalysisState;safetyNotice?:Safety}>(path,'PUT',{text:next,expectedVersion:version.current});
+  version.current=r.version;onSaved({version:r.version,text:r.text},r.analysisState);if(r.safetyNotice)onSafety?.(r.safetyNotice);
  },650);
  return <><textarea aria-label={label} rows={4} maxLength={8000} value={text} placeholder="이날 있었던 일을 남겨 보세요." onChange={e=>{setText(e.target.value);save.queue(e.target.value);}} onBlur={()=>void save.flush()}/><SaveIndicator {...save}/></>;
 }

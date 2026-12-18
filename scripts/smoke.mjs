@@ -125,14 +125,14 @@ const studentInvite=await schoolAdmin.req('/admin/invitations','POST',{role:'STU
 const newMember=await join(assignedStudent,'학생',studentInvite.inviteCode);
 assert.equal(newMember.className,cls.name);
 const assignedScores=platform+'/'+school.id+'/classes/'+cls.id+'/scores';
-assert.equal((await operator.req(assignedScores)).items[0].id,newMember.id);
+await operator.req(assignedScores,'GET',undefined,404);
 assert.equal((await schoolAdmin.req('/admin/members?role=TEACHER')).items.length,1);
 await admin.req('/admin/members/'+newMember.id,'DELETE',{confirmName:'학생'},404);
 await schoolAdmin.req('/admin/members/'+newMember.id,'DELETE',{confirmName:'학생'});
 await assignedStudent.req('/auth/me','GET',undefined,401);
-assert.equal((await operator.req(assignedScores)).items.length,0);
+await operator.req(assignedScores,'GET',undefined,404);
 const oldAccount=new Client();
 await oldAccount.csrf();
 await oldAccount.req('/auth/login','POST',{email:'test-operator@teumsae.test',password:'Teumsae-demo!'},401);
 await operator.req('/test/safety-scores','GET',undefined,404);
-console.log('PASS: community/journal and API regression, password login, scoped invitations, school/class registration, platform-only individual scores, assigned teacher, school roster removal');
+console.log('PASS: community/journal and API regression, password login, scoped invitations, school/class registration, synthetic-only operator scores, assigned teacher, school roster removal');

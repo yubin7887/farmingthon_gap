@@ -6,8 +6,9 @@ export type Role='STUDENT'|'TEACHER'|'SCHOOL_ADMIN'|'PLATFORM_ADMIN';
 export const regions:Record<string,string>={'11':'서울','26':'부산','27':'대구','28':'인천','29':'광주','30':'대전','31':'울산','36':'세종','41':'경기','42':'강원','43':'충북','44':'충남','45':'전북','46':'전남','47':'경북','48':'경남','50':'제주'};
 export type Me={id:string;name:string;role:Role;schoolName:string;className:string|null};
 export type List<T>={items:T[],nextCursor:string|null};
-export type Entry={id:string;title:string;text:string;createdAt:string;version:number;own:boolean;reactionCount:number;commentCount:number;viewCount:number;reacted:boolean};
-export type Comment=Pick<Entry,'id'|'text'|'createdAt'|'version'|'own'>;
+export type Safety={kind:'IMMEDIATE_GUIDANCE'|'CHECK_IN';message:string;expiresAt:string;guidanceVersion:string};
+export type Entry={id:string;title:string;text:string;createdAt:string;version:number;own:boolean;reactionCount:number;commentCount:number;viewCount:number;reacted:boolean;analysisState?:'DISABLED'|'PENDING'|'READY'|'UNAVAILABLE'|null};
+export type Comment=Pick<Entry,'id'|'text'|'createdAt'|'version'|'own'|'analysisState'>;
 export type SupportItem={id:string;teacherName?:string;studentName?:string;message:string;urgency:'STANDARD'|'QUICK_CHECK';status:string;version:number;createdAt:string;updatedAt:string;history:{status:string;at:string}[]};
 export const stateNames:Record<string,string>={SENT:'전송 완료',ACKNOWLEDGED:'교사 확인',SCHEDULING:'일정 협의',COMPLETED:'처리 완료',DISABLED:'분석 꺼짐',PENDING:'분석 대기 중',READY:'분석 완료',UNAVAILABLE:'분석할 수 없음'};
 export class ApiError extends Error{constructor(public status:number,public code:string,message:string){super(message)}}

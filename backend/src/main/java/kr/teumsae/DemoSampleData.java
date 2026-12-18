@@ -37,12 +37,12 @@ final class DemoSampleData {
             var day=a.today().minusDays(i);
             a.db.update("delete from moods where member_id=? and day=?",pid,day);mood(pid,day,"WORRIED");
         }
-        var syntheticNote="오늘 있었던 일을 일지에 정리했다. 내일은 동아리 발표 자료를 마저 준비해야겠다.";
+        var syntheticNote="합성 분석 예시: 요즘 걱정이 많아서 발표 준비가 너무 힘들게 느껴져요.";
         a.db.update("insert into consents values(?,?,?,true,?)",pid,"PRIVATE_NOTE_ANALYSIS",NOTICE,a.now());
         a.db.update("insert into journal(member_id,day,kind,version,body,analysis_state,signal) values(?,?,'NOTE',1,?,'READY',true)",pid,a.today(),syntheticNote);
         var other=priority.student(1);
         a.db.update("insert into consents values(?,?,?,true,?)",other,"DRAWING_IMAGE_ANALYSIS",NOTICE,a.now());
-        a.db.update("insert into journal(member_id,day,kind,version,png,analysis_state,signal) values(?,?,'DRAWING',1,?,'READY',true)",other,a.today(),Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jc/cAAAAASUVORK5CYII="));
+        a.db.update("insert into journal(member_id,day,kind,version,png,analysis_state,signal) values(?,?,'DRAWING',1,?,'READY',true)",other,a.today(),sampleDrawing());
         seedRequest(priority.student(2),"QUICK_CHECK", "합성 요청: 오늘 중에 선생님과 이야기하고 싶어요.",35);
         seedRequest(priority.student(3),"STANDARD", "합성 요청: 이번 주 상담 가능 시간을 알고 싶어요.",12);
         a.db.update("insert into posts(id,school_id,author_id,title,body,created_at) values(?,?,?,?,?,?)",
@@ -51,6 +51,12 @@ final class DemoSampleData {
             "sample-comment","sample-post",priority.student(3),"2층 신간 코너를 한번 둘러보세요!",a.now().minusMinutes(30));
         int y=a.today().getYear()-1;
         publicRows(StatImports.SUICIDE,y-2,y,8,10);publicRows(StatImports.STAFF,y,y,20,20);
+    }
+    static byte[] sampleDrawing(){
+        var img=new java.awt.image.BufferedImage(120,120,java.awt.image.BufferedImage.TYPE_INT_RGB);var g=img.createGraphics();
+        try{g.setColor(java.awt.Color.WHITE);g.fillRect(0,0,120,120);g.setColor(java.awt.Color.DARK_GRAY);g.setStroke(new java.awt.BasicStroke(3));g.drawOval(27,24,65,65);g.drawLine(43,49,47,49);g.drawLine(68,49,72,49);g.drawArc(48,67,23,15,10,160);g.setColor(new java.awt.Color(55,135,210));g.drawLine(43,55,42,68);g.drawLine(72,55,73,68);}
+        finally{g.dispose();}
+        try{var out=new java.io.ByteArrayOutputStream();javax.imageio.ImageIO.write(img,"png",out);return out.toByteArray();}catch(java.io.IOException e){throw new IllegalStateException(e);}
     }
     void member(String id,String email,String name,String role,String cls,String pw){a.db.update("insert into members(id,school_id,class_id,email,password_hash,name,role,approved,guardian) values(?,?,?,?,?,?,?,true,'NOT_REQUIRED')",id,SCHOOL,cls,email,pw,name,role);}
     void mood(String id,LocalDate date,String mood){a.db.update("insert into moods values(?,?,?)",id,date,mood);}

@@ -12,9 +12,10 @@ import static kr.teumsae.Api.*;
 class PlatformAdministration {
     final Api a;
     final Limits limits;
-    final Support support;
+    final Support support; final boolean demo;
 
-    PlatformAdministration(Api a, Limits limits, Support support) {
+    PlatformAdministration(Api a, Limits limits, Support support, org.springframework.core.env.Environment env) {
+        demo=env.matchesProfiles("demo & !production");
         this.a=a;
         this.limits=limits;
         this.support=support;
@@ -24,7 +25,7 @@ class PlatformAdministration {
     Object schools() {
         a.user("PLATFORM_ADMIN");
         return items(a.db.queryForList("select id,name,region from schools order by name,id")
-            .stream().map(row->m("id",row.get("id"),"name",row.get("name"),"regionCode",row.get("region"))).toList());
+            .stream().map(row->m("id",row.get("id"),"name",row.get("name"),"regionCode",row.get("region"),"scorePreview",mayPreview(s(row,"id")))).toList());
     }
 
     @PostMapping
@@ -68,13 +69,13 @@ class PlatformAdministration {
     ResponseEntity<?> scores(@PathVariable String schoolId, @PathVariable String classId,
                              @RequestParam(defaultValue="0") String cursor) {
         checkSchool(schoolId);
-        if(a.one("select id from classes where id=? and school_id=?",classId,schoolId)==null)throw missing();
+        var scenario=DemoSampleData.SCENARIOS.stream().filter(s->s.cls().equals(classId)).findFirst().orElse(null);
+        if(!mayPreview(schoolId)||scenario==null||a.one("select id from classes where id=? and school_id=?",classId,schoolId)==null)throw missing();
         int offset=cursor(cursor);
-        var roster=a.db.queryForList("""
-            select id,name from members
-            where school_id=? and class_id=? and role='STUDENT' and enabled and approved and guardian<>'PENDING'
-            order by name,id limit 31 offset ?
-            """,schoolId,classId,offset);
+        // Never include arbitrary or self-registered accounts, even in the synthetic school.
+        var roster=java.util.stream.IntStream.range(0,scenario.students()).mapToObj(scenario::student)
+            .map(id->a.one("select id,name from members where id=? and school_id=? and class_id=? and role='STUDENT' and enabled and approved and guardian<>'PENDING'",id,schoolId,classId))
+            .filter(java.util.Objects::nonNull).skip(offset).limit(31).toList();
         var date=a.today();
         var students=roster.stream().limit(30).map(row->{
             var days=support.breakdown(s(row,"id"),date);
@@ -83,9 +84,11 @@ class PlatformAdministration {
                 "meetsThreshold",total>=Support.OFFER_THRESHOLD,"days",days);
         }).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(m(
-            "date",date,"threshold",Support.OFFER_THRESHOLD,"drawingScoring",support.usesDrawingPoints(),
+            "syntheticOnly",true,"date",date,"threshold",Support.OFFER_THRESHOLD,"drawingScoring",support.usesDrawingPoints(),
             "items",students,"nextCursor",roster.size()>30?String.valueOf(offset+30):null));
     }
+
+    private boolean mayPreview(String schoolId){return demo&&DemoSampleData.SCHOOL.equals(schoolId);}
 
     private Member checkSchool(String schoolId) {
         var user=a.user("PLATFORM_ADMIN");

@@ -3,7 +3,7 @@ import {useInfiniteQuery} from '@tanstack/react-query';
 import {api,ask,regions,time,useAction,type List} from './api';
 import {Empty,Feedback,Heading,Load,Panel} from './ui';
 
-type School={id:string;name:string;regionCode:string};
+type School={id:string;name:string;regionCode:string;scorePreview?:boolean};
 type Class={id:string;name:string;enrollment:number};
 type Day={date:string;moodPoints:number;textPoints:number;drawingPoints:number;points:number};
 type Student={id:string;name:string;total:number;meetsThreshold:boolean;days:Day[]};
@@ -73,7 +73,7 @@ export function Platform(){
     </Load>
    </Panel>
   </div>}
-  {path&&cls&&<ClassScores key={path+'/'+cls.id} path={path+'/'+cls.id+'/scores'} name={cls.name}/>}
+  {school?.scorePreview&&path&&cls&&<ClassScores key={path+'/'+cls.id} path={path+'/'+cls.id+'/scores'} name={cls.name}/>}
  </>;
 }
 
@@ -85,7 +85,7 @@ function ClassScores({path,name}:{path:string;name:string}){
  });
  const data=q.data?.pages[0];
  const students=q.data?.pages.flatMap(page=>page.items)??[];
- return <Panel title={name+' 개인 점수'} className="spaced"><Load query={q}>
+ return <Panel title={name+' 합성 학생 점수 검증'} className="spaced"><Load query={q}>
   {data&&<p className="muted">{data.date} 기준 최근 7일 · 기준 {data.threshold}점 · 그림 반영 {data.drawingScoring?'켜짐':'꺼짐'}</p>}
   {students.length===0?<Empty>조회할 학생이 없어요.</Empty>:<div className="table-wrap">
    <table><thead><tr><th scope="col">학생</th><th scope="col">합계</th><th scope="col">기준 충족</th><th scope="col">일별 점수</th></tr></thead>

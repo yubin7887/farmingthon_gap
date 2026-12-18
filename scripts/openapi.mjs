@@ -30,6 +30,10 @@ GET/PUT/DELETE /journal/days/{date}/drawing
 PUT/DELETE /journal/days/{date}/note
 PUT/DELETE /journal/days/{date}/summary
 PUT/DELETE /journal/days/{date}/analysis-corrections
+POST /journal/days/{date}/analysis-retry
+POST /posts/{postId}/analysis-retry
+POST /posts/{postId}/comments/{commentId}/analysis-retry
+GET /support/check-in
 POST /posts/{postId}/emotion-analysis
 POST /posts/{postId}/comments/{commentId}/emotion-analysis
 GET /help/resources
@@ -80,8 +84,10 @@ schemas.Drawing=obj({version:i,analysisState:ref('AnalysisState'),excludedFromSu
 const platform='/platform/schools',platformClasses=platform+'/{schoolId}/classes',platformScores=platformClasses+'/{classId}/scores';
 const school=obj({id:s,name:s,regionCode:s}),schoolClass=obj({id:s,name:s,enrollment:i});
 const scoreDay=obj({date,moodPoints:i,textPoints:i,drawingPoints:i,points:i});
-const scorePage=obj({date,threshold:i,drawingScoring:b,items:arr(obj({id:s,name:s,total:i,meetsThreshold:b,days:arr(scoreDay)})),nextCursor:nu(s)});
+const scorePage=obj({syntheticOnly:{const:true},date,threshold:i,drawingScoring:b,items:arr(obj({id:s,name:s,total:i,meetsThreshold:b,days:arr(scoreDay)})),nextCursor:nu(s)});
 const inputs={
+ 'POST /journal/days/{date}/analysis-retry':obj({source:en('NOTE','DRAWING'),expectedVersion:v}),
+ 'POST /posts/{postId}/analysis-retry':ref('Version'),'POST /posts/{postId}/comments/{commentId}/analysis-retry':ref('Version'),
  ['POST '+platform]:obj({name:s,regionCode:s}),['POST '+platformClasses]:obj({name:s,enrollment:i},['name']),
 'POST /auth/signup':obj({email:s,password:s,name:s,inviteCode:s}),'POST /auth/login':obj({email:s,password:s}),'POST /auth/password-reset/request':obj({email:s}),'POST /auth/password-reset/confirm':obj({token:s,password:s}),'PUT /privacy/me/consents/{purpose}':obj({noticeVersion:s,granted:{const:true}}),'POST /privacy/me/requests':obj({kind:en('ACCESS','DELETE')}),
 'POST /posts':obj({title:s,text:s}),'PATCH /posts/{postId}':obj({title:s,text:s,expectedVersion:v}),'DELETE /posts/{postId}':ref('Version'),'POST /posts/{postId}/comments':obj({text:s}),'PATCH /posts/{postId}/comments/{commentId}':obj({text:s,expectedVersion:v}),'DELETE /posts/{postId}/comments/{commentId}':ref('Version'),'POST /reports':obj({postId:s,reason:s}),'POST /me/blocks':obj({postId:s,commentId:s},['postId']),
@@ -90,7 +96,10 @@ const inputs={
 'PATCH /admin/classes/{classId}':obj({name:s,enrollment:i,teacherIds:arr(s)},[]),'PATCH /admin/members/{memberId}':obj({classId:nu(s),approved:b,enabled:b},[]),'DELETE /admin/members/{memberId}':obj({confirmName:s}),'POST /admin/invitations':obj({role:en('STUDENT','TEACHER'),classId:nu(s),guardianRequired:b},['role']),'PATCH /admin/guardian-verifications/{verificationId}':obj({verified:{const:true}}),'PATCH /admin/privacy-requests/{privacyRequestId}':obj({status:en('COMPLETED','REJECTED')}),'POST /admin/reference-stat-imports':obj({sourceId:en('NARS_SCREENING','DT_1B34E11','DT_920023_A011','DT_920023_B025'),mode:en('KOSIS_SYNC','CSV_UPLOAD'),file:{type:'string',format:'binary'}},['sourceId','mode']),'PATCH /admin/reports/{reportId}':obj({action:en('HIDE','RESTORE'),reason:s})};
 for(const path of ['/admin/school','/admin/support-settings'])inputs['PATCH '+path]=obj({name:s,regionCode:s,availableHours:s,alternative:s,alertsEnabled:b,thresholdPp:num,weeStatus:en('PRESENT','ABSENT','UNKNOWN'),staffingStatus:en('MEETS_PLAN','BELOW_PLAN','UNKNOWN'),verifiedOn:nu(date),evidence:nu(s),neisOfficeCode:nu(s),neisSchoolCode:nu(s)},[]);
 const emotion=obj({state:en('READY','UNCERTAIN','UNAVAILABLE'),emotion:en('기쁨','슬픔','분노','불안','당황','상처'),score:{type:'number',minimum:0,maximum:1},modelVersion:s},['state']);
+const analysis=obj({analysisState:ref('AnalysisState')});
 const out={
+ 'GET /support/check-in':obj({suggested:b}),
+ 'POST /journal/days/{date}/analysis-retry':analysis,'POST /posts/{postId}/analysis-retry':analysis,'POST /posts/{postId}/comments/{commentId}/analysis-retry':analysis,
  ['GET '+platform]:obj({items:arr(school),nextCursor:nu(s)}),['POST '+platform]:school,
  ['GET '+platformClasses]:obj({items:arr(schoolClass),nextCursor:nu(s)}),['POST '+platformClasses]:schoolClass,
  ['POST '+platform+'/{schoolId}/administrator-invitations']:obj({inviteCode:s,expiresAt:ts}),
@@ -101,5 +110,5 @@ for(const line of routes.trim().split('\n')){const [verbs,url]=line.split(' ');f
 const parameters=[...Array.from(url.matchAll(/\{(\w+)\}/g),x=>parameter(x[1],'path',x[1]==='date'?date:s,true)),...(method==='GET'?[]:[parameter('X-CSRF-TOKEN','header',s,true)])];
 if(method==='GET'&&cursor.includes(url))parameters.push(parameter('cursor','query',s));if(url==='/teacher/requests')parameters.push(parameter('view','query',en('ALL','OPEN','SENT')));if(url==='/admin/members')parameters.push(parameter('role','query',en('STUDENT','TEACHER')));if(url.endsWith('/month'))parameters.push(parameter('month','query',{type:'string',pattern:'^\\d{4}-\\d{2}$'},true));if(url.endsWith('/school-calendar'))parameters.push(parameter('month','query',{type:'string',pattern:'^\\d{4}-\\d{2}$'}));if(url.endsWith('/activities'))parameters.push(parameter('type','query',en('VIEWED','POSTED','COMMENTED','REACTED')));
 const responseSchema=out[key]??(method==='GET'&&lists.includes(url)?ref('List'):{type:'object'});const successType=key==='GET /journal/days/{date}/drawing'?'image/png':'application/json';
-(paths[url]??={})[method.toLowerCase()]={operationId:method.toLowerCase()+url.replace(/[^a-zA-Z0-9]/g,'_'),tags:[url.split('/')[1]],...(url.endsWith('/emotion-analysis')?{description:'demo 합성 입력 전용. 작성자 본인과 분석 동의가 필요하며 결과는 저장하지 않습니다.'}:{}),parameters,...(noAuth?{security:[]}:{}),...(inputs[key]?{requestBody:{required:true,content:{[multipart?'multipart/form-data':'application/json']:{schema:inputs[key]}}}}:{}),responses:{'200':{description:'성공',content:{[successType]:{schema:responseSchema}}},default:{description:'공통 오류',content:{'application/json':{schema:ref('Error')}}}}};}}
+(paths[url]??={})[method.toLowerCase()]={operationId:method.toLowerCase()+url.replace(/[^a-zA-Z0-9]/g,'_'),tags:[url.split('/')[1]],...(url===platformScores?{description:'demo 프로필 합성 학급/고정 합성 계정만 조회합니다.'}:{}),...(url.endsWith('/emotion-analysis')?{description:'demo 합성 입력 전용. 작성자 본인과 분석 동의가 필요하며 결과는 저장하지 않습니다.'}:{}),parameters,...(noAuth?{security:[]}:{}),...(inputs[key]?{requestBody:{required:true,content:{[multipart?'multipart/form-data':'application/json']:{schema:inputs[key]}}}}:{}),responses:{'200':{description:'성공',content:{[successType]:{schema:responseSchema}}},default:{description:'공통 오류',content:{'application/json':{schema:ref('Error')}}}}};}}
 await writeFile(new URL('../docs/openapi-public.json',import.meta.url),JSON.stringify({openapi:'3.1.0',info:{title:'틈새 공개 API',version:'0.1.0',description:'학교 웹앱용 API. 브라우저는 동일 출처에서 CSRF 토큰과 쿠키를 사용합니다.'},servers:[{url:'/api/v1'}],security:[{session:[]}],components:{schemas,securitySchemes:{session:{type:'apiKey',in:'cookie',name:'JSESSIONID'}}},paths},null,2)+'\n');

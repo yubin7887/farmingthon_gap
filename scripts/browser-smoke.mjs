@@ -55,11 +55,18 @@ try {
 
  const student=await login('student','sample-student');
  await student.getByRole('heading',{name:'익명 커뮤니티',exact:true}).waitFor();
+ await student.getByRole('region',{name:'나만 보는 도움 제안'}).waitFor();
  await student.getByRole('button',{name:'내 프로필',exact:true}).click();
- assert.equal(await student.getByRole('link',{name:/상담|도움/}).count(),0);
+ assert.equal(await student.getByRole('navigation',{name:'내 프로필'}).getByRole('link',{name:/상담|도움/}).count(),0);
  assert.equal(await student.getByRole('button',{name:/틈새대화/}).count(),0);
  await student.getByRole('link',{name:'개인 기록장 열기'}).click();
  await student.locator('[aria-current="date"]').click();
+ await student.getByText('일지 문장 분석: 분석 완료',{exact:true}).waitFor();
+ const pad=student.getByLabel('그림 그리기 영역');const canvas=await pad.boundingBox();
+ const savedImage=student.waitForResponse(r=>r.url().endsWith('/drawing')&&r.request().method()==='PUT'&&r.ok());
+ await student.mouse.move(canvas.x+45,canvas.y+45);await student.mouse.down();await student.mouse.move(canvas.x+105,canvas.y+85,{steps:5});await student.mouse.up();await savedImage;
+ await student.getByText('그림 분석: 분석 꺼짐',{exact:true}).waitFor();
+ await student.getByRole('button',{name:'도움 제안에서 제외'}).click();await student.getByRole('button',{name:'도움 제안에 다시 반영'}).waitFor();
  const savedMood=student.waitForResponse(r=>r.url().endsWith('/mood')&&r.request().method()==='PUT'&&r.ok());
  await student.getByRole('radio',{name:'기뻐요'}).check();await savedMood;
  await student.reload();assert(await student.getByRole('radio',{name:'기뻐요'}).isChecked());
