@@ -13,11 +13,9 @@ class Support {
     static final List<String> STATES=List.of("SENT","ACKNOWLEDGED","SCHEDULING","COMPLETED");
     final Api a; final Limits limits; final boolean drawingScoring;
     Support(Api a,Limits l,@Value("${app.drawing-scoring:false}") boolean ds){this.a=a;limits=l;drawingScoring=ds;}
-    @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' and m.totp_secret is not null order by m.name",u.school(),u.cls()).stream().map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
-    @GetMapping("/support/suggestion") Object suggestion(){var u=a.user("STUDENT");var d=a.today();boolean eligible=score(u.id(),d)>=OFFER_THRESHOLD && a.one("select 1 from suggestion_dismissals where member_id=? and day=?",u.id(),d)==null;return m("eligible",eligible,"suggestionId",eligible?d.toString():null);}
-    @PostMapping("/support/suggestion/dismissals") @Transactional Object dismiss(@RequestBody Map<String,Object> in){var u=a.user("STUDENT");if(!value(in,"suggestionId",20).equals(a.today().toString()))throw bad("현재 상담 제안을 새로 확인해 주세요.");a.lock(u);if(a.one("select 1 from suggestion_dismissals where member_id=? and day=?",u.id(),a.today())==null)a.db.update("insert into suggestion_dismissals values (?,?)",u.id(),a.today());return m("dismissed",true);}
+    @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' order by m.name",u.school(),u.cls()).stream().map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
     static final int OFFER_THRESHOLD=3;
-    int score(String id,LocalDate until){return breakdown(id,until).stream().mapToInt(row->n(row,"points")).sum();}
+    boolean usesDrawingPoints(){return drawingScoring;}
     List<Map<String,Object>> breakdown(String id,LocalDate until){
         var from=until.minusDays(6);var feelings=new HashSet<LocalDate>();var text=new HashSet<LocalDate>();var drawings=new HashSet<LocalDate>();
         for(var r:a.db.queryForList("select day from moods where member_id=? and day between ? and ? and mood in ('WORRIED','SAD')",id,from,until))feelings.add(LocalDate.parse(s(r,"day")));
@@ -42,7 +40,7 @@ class Support {
         if(existing!=null){if(!same(existing,"payload_hash",payload))throw error(409,"IDEMPOTENCY_CONFLICT","같은 요청 ID에 다른 전송 내용이 있습니다.");return view(existing,false);}
         limits.take("support:"+u.id(),12,3600);
         if(!NOTICE.equals(notice))throw error(400,"CONSENT_REQUIRED","최신 안내를 다시 확인해 주세요.");
-        var recipient=a.one("select id from members where id=? and school_id=? and approved=true and enabled=true and role='TEACHER' and totp_secret is not null for update",teacher,u.school());
+        var recipient=a.one("select id from members where id=? and school_id=? and approved=true and enabled=true and role='TEACHER' for update",teacher,u.school());
         if(recipient==null||a.one("select 1 from class_teachers where teacher_id=? and class_id=?",teacher,u.cls())==null)throw error(409,"RECIPIENT_UNAVAILABLE","선택한 교사는 현재 요청을 받을 수 없습니다.");
         var id=id();var now=a.now();a.db.update("insert into support_requests(id,student_id,teacher_id,client_id,payload_hash,message,consent_notice,status,version,created_at,updated_at,urgency) values(?,?,?,?,?,?,?,'SENT',1,?,?,?)",id,u.id(),teacher,client,payload,message,notice,now,now,urgency);
         a.db.update("insert into support_history values(?,'SENT',?)",id,now);

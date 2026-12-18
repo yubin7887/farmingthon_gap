@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 class Api {
     static final ZoneId KST=ZoneId.of("Asia/Seoul");
     static final String NOTICE="2026-01", GUIDANCE="2026-01";
-    static final Set<String> LIVE_ROLES=Set.of("STUDENT","TEACHER","SCHOOL_ADMIN");
+    static final Set<String> LIVE_ROLES=Set.of("STUDENT","TEACHER","SCHOOL_ADMIN","PLATFORM_ADMIN");
     static final Set<String> MOODS=Set.of("JOY","CALM","WORRIED","SAD","EXCITED"), PURPOSES=Set.of("DRAWING_IMAGE_ANALYSIS","PRIVATE_NOTE_ANALYSIS","COMMUNITY_TEXT_ANALYSIS",Chat.PURPOSE);
     static final SecureRandom RANDOM=new SecureRandom();
     final JdbcTemplate db; final Clock clock;

@@ -1,63 +1,78 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
-import {execFileSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
-// Install playwright-core separately and point this variable at its index.mjs, or install it with npm.
+
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:'playwright-core');
 const base=process.env.TEST_URL??'http://127.0.0.1:4173';
 const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE_PATH,headless:true});
-const student=await browser.newPage({viewport:{width:1280,height:860}});
-const teacher=await browser.newPage({viewport:{width:1100,height:800}});
-const broken=[];for(const tab of [student,teacher])tab.on('pageerror',e=>broken.push(e.message));
-const testText='브라우저 검증용 상담 요청입니다.';
-async function login(page,name){await page.goto(base);await page.getByLabel('이메일').fill(name);await page.getByLabel('비밀번호').fill('Teumsae-demo!');await page.getByRole('button',{name:'로그인',exact:true}).click();}
-async function waitReady(){const deadline=Date.now()+45000;while(Date.now()<deadline){try{if((await fetch(base+'/api/v1/help/resources',{signal:AbortSignal.timeout(2000)})).ok)return;}catch{}await new Promise(r=>setTimeout(r,500));}throw new Error('Demo did not start: '+base);}
+const pages={};
+const errors=[];
+async function login(role,email){
+ const page=await browser.newPage({viewport:{width:1280,height:860}});
+ pages[role]=page;
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base);
+ await page.getByLabel('이메일').fill(email+'@teumsae.test');
+ await page.getByLabel('비밀번호').fill('Teumsae-demo!');
+ await page.getByRole('button',{name:'로그인',exact:true}).click();
+ return page;
+}
+async function waitReady(){
+ const deadline=Date.now()+45000;
+ while(Date.now()<deadline){
+  try{if((await fetch(base+'/api/v1/help/resources',{signal:AbortSignal.timeout(2000)})).ok)return;}catch{}
+  await new Promise(r=>setTimeout(r,500));
+ }
+ throw Error('Demo did not start: '+base);
+}
 try {
  await waitReady();
- await login(student,'student@teumsae.test');
+ const operator=await login('operator','operator');
+ await operator.getByRole('heading',{name:'전체 학교 운영',exact:true}).waitFor();
+ await operator.getByLabel('학교',{exact:true}).selectOption({label:'별빛중학교 · 서울'});
+ await operator.getByLabel('학급',{exact:true}).selectOption({label:'1학년 3반 · 재적 12명'});
+ await operator.getByText(/그림 반영 켜짐/).waitFor();
+ const row=operator.getByRole('rowheader',{name:'priority 예시 1',exact:true}).locator('..');
+ await row.getByText('7일 상세 보기').click();
+ assert.equal(await row.getByRole('table',{name:'priority 예시 1의 7일 점수'}).locator('tbody tr').count(),7);
+ assert.match(await row.innerText(),/충족/);
+
+ const admin=await login('admin','sample-admin');
+ await admin.getByRole('heading',{name:'학교 운영',exact:true}).waitFor();
+ await admin.getByRole('button',{name:'학생·교사 추가'}).click();
+ await admin.getByLabel('역할').selectOption('TEACHER');
+ await admin.getByRole('button',{name:/초대 코드 발급/}).click();
+ await admin.getByText(/한 번만 표시되는 초대 코드/).waitFor();
+
+ const teacher=await login('teacher','sample-teacher');
+ await teacher.getByRole('heading',{name:'학급 대시보드'}).waitFor();
+ await teacher.getByLabel('담당 학급').selectOption({label:'1학년 3반 · 재적 12명'});
+ await teacher.getByRole('heading',{name:'완료 주 비교'}).waitFor();
+ await teacher.getByRole('link',{name:'교사 요청함',exact:true}).first().click();
+ await teacher.getByRole('heading',{name:'상담 요청',exact:true}).waitFor();
+ await teacher.getByText('합성 요청: 오늘 중에 선생님과 이야기하고 싶어요.',{exact:true}).waitFor();
+ await teacher.getByRole('article').filter({hasText:'합성 요청: 오늘 중에 선생님과 이야기하고 싶어요.'}).getByRole('button',{name:/교사 확인/}).click();
+ await teacher.getByText('교사 확인',{exact:true}).waitFor();
+
+ const student=await login('student','sample-student');
+ await student.getByRole('heading',{name:'익명 커뮤니티',exact:true}).waitFor();
+ await student.getByRole('button',{name:'내 프로필',exact:true}).click();
+ assert.equal(await student.getByRole('link',{name:/상담|도움/}).count(),0);
+ assert.equal(await student.getByRole('button',{name:/틈새대화/}).count(),0);
  await student.getByRole('link',{name:'개인 기록장 열기'}).click();
  await student.locator('[aria-current="date"]').click();
  const savedMood=student.waitForResponse(r=>r.url().endsWith('/mood')&&r.request().method()==='PUT'&&r.ok());
  await student.getByRole('radio',{name:'기뻐요'}).check();await savedMood;
  await student.reload();assert(await student.getByRole('radio',{name:'기뻐요'}).isChecked());
- await student.getByRole('link',{name:'커뮤니티',exact:true}).click();
- await student.getByRole('heading',{name:'익명 커뮤니티'}).waitFor();
- const launcher=student.getByRole('button',{name:'틈새와 틈새대화',exact:true});
- await launcher.click();
- const chat=student.getByRole('dialog',{name:'틈새와 틈새대화'});
- await chat.getByLabel('메시지').fill('브라우저 검증용 대화입니다.');
- await chat.getByRole('button',{name:'전송',exact:true}).click();
- const sentBubble=chat.locator('.bubble.user').filter({hasText:'브라우저 검증용 대화입니다.'});
- await sentBubble.waitFor();
- await chat.getByRole('button',{name:'대화창 접기',exact:true}).click();
- await chat.waitFor({state:'hidden'});
- await launcher.click();await sentBubble.waitFor();
- await student.reload();await launcher.click();await sentBubble.waitFor();
- await chat.getByRole('button',{name:'요약하기'}).click();
- const summary=student.getByRole('dialog',{name:'요약 초안 확인'});
- assert.match(await summary.getByLabel('요약 초안').inputValue(),/브라우저 검증용 대화입니다/);
- await summary.getByRole('button',{name:'기록장에 저장'}).click();
- await summary.waitFor({state:'hidden'});
- await chat.getByRole('button',{name:'요약하기'}).click();
- await summary.getByLabel('요약 초안').fill(testText);
- await summary.getByRole('button',{name:'상담 초안으로 사용'}).click();
- assert.equal(await student.getByLabel('보낼 문장').inputValue(),testText);
- await student.getByLabel('받는 선생님').selectOption({label:'서하늘 선생님'});await student.getByRole('button',{name:'다음: 내용 확인'}).click();
- await student.getByRole('checkbox',{name:'안내를 확인했고 이 내용의 전송에 동의해요.'}).check();
- await student.route('**/api/v1/support/requests',async route=>{if(route.request().method()!=='POST')return route.continue();await route.fetch();await route.abort();},{times:1});
- await student.getByRole('button',{name:'동의하고 보내기'}).click();await student.getByRole('button',{name:'같은 요청 재시도'}).click();
- await student.getByRole('dialog').waitFor({state:'hidden'});await student.getByText(testText,{exact:true}).waitFor();assert.equal(await student.getByText(testText,{exact:true}).count(),1);
- await login(teacher,'teacher@teumsae.test');const otp=execFileSync(process.execPath,[fileURLToPath(new URL('./demo-totp.mjs',import.meta.url))],{encoding:'utf8'}).trim();
- await teacher.getByLabel('인증 앱 6자리 코드').fill(otp);await teacher.getByRole('button',{name:'인증하기'}).click();await teacher.getByRole('heading',{name:'학급 대시보드'}).waitFor();
- await teacher.getByRole('button',{name:'학교 학사일정'}).click();
- await teacher.getByText('학교가 아직 나이스 API를 설정하지 않았어요.').waitFor();
- await teacher.getByRole('link',{name:'교사 요청함',exact:true}).first().click();await teacher.getByText(testText,{exact:true}).waitFor();
- await teacher.getByRole('button',{name:'교사 확인로 변경'}).click();await teacher.getByText('교사 확인',{exact:true}).waitFor();
- await student.reload();await student.getByText('교사 확인',{exact:true}).waitFor();
- await launcher.click();await sentBubble.waitFor();await chat.getByRole('button',{name:'대화 종료',exact:true}).click();
- await chat.getByRole('button',{name:'새 대화 시작'}).click();await chat.getByLabel('메시지').waitFor();
- assert.equal(await sentBubble.count(),0);
- await chat.getByRole('button',{name:'대화창 접기',exact:true}).click();
- await student.getByRole('button',{name:'내 프로필',exact:true}).click();await student.getByRole('button',{name:'로그아웃',exact:true}).click();await student.getByRole('heading',{name:'틈새에 로그인'}).waitFor();
- assert.deepEqual(broken,[]);console.log('PASS: student/teacher browsers, calendar autosave, chat resume and restart, journal summary, support draft, recovered POST, school calendar, status update, logout');
-}catch(e){console.error('페이지 상태',student.url(),(await student.locator('body').innerText()).slice(0,550));throw e;}finally{await browser.close();}
+ await student.goto(base+'/support');
+ await student.getByRole('heading',{name:'익명 커뮤니티',exact:true}).waitFor();
+ assert.equal(new URL(student.url()).pathname,'/');
+ await student.getByRole('button',{name:'내 프로필',exact:true}).click();
+ await student.getByRole('button',{name:'로그아웃',exact:true}).click();
+ await student.getByRole('heading',{name:'틈새에 로그인'}).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('PASS: four role dashboards, platform student details, school invitation, teacher request status, student-only community/journal and autosave');
+} catch(error){
+ for(const [role,page] of Object.entries(pages))
+  console.error(role,page.url(),(await page.locator('body').innerText()).slice(0,400));
+ throw error;
+} finally {await browser.close();}

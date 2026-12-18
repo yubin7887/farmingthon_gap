@@ -18,10 +18,9 @@ class RulesTest {
     @Test void trendBoundaries(){
         var d=new BigDecimal("10");assertEquals(0,ClassStats.trend(new BigDecimal("9.999"),d));assertEquals(1,ClassStats.trend(d,d));assertEquals(1,ClassStats.trend(new BigDecimal("19.999"),d));assertEquals(2,ClassStats.trend(new BigDecimal("20"),d));
     }
-    @Test void kstMidnightAndOtp(){
+    @Test void kstMidnight(){
         var first=new Api(null,Clock.fixed(Instant.parse("2026-01-01T14:59:59Z"),Api.KST));
         var next=new Api(null,Clock.fixed(Instant.parse("2026-01-01T15:00:00Z"),Api.KST));
         assertEquals(LocalDate.of(2026,1,1),first.today());assertEquals(first.today().plusDays(1),next.today());
-        assertEquals("287082",Totp.code("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",1));
     }
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHmac,randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 const origin=process.env.TEST_URL??'http://127.0.0.1:8080';const base=origin+'/api/v1';
 class Client {
  cookie='';token='';
@@ -15,12 +15,7 @@ class Client {
  async csrf(){this.token=(await this.req('/auth/csrf')).token;}
  async login(email,password='Teumsae-demo!'){await this.csrf();const r=await this.req('/auth/login','POST',{email,password});await this.csrf();return r;}
 }
-function code(secret,slot=Math.floor(Date.now()/30000)){
- const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let n=0,bits=0;const out=[];
- for(const c of secret){n=(n<<5)|alphabet.indexOf(c);bits+=5;if(bits>=8){bits-=8;out.push((n>>>bits)&255);}}
- const bytes=Buffer.alloc(8);bytes.writeBigInt64BE(BigInt(slot));const hash=createHmac('sha1',Buffer.from(out)).update(bytes).digest();return String((hash.readUInt32BE(hash.at(-1)&15)&0x7fffffff)%1000000).padStart(6,'0');
-}
-const guest=new Client(),student=new Client(),alt=new Client(),teacher=new Client(),admin=new Client();
+const guest=new Client(),student=new Client(),alt=new Client(),teacher=new Client(),admin=new Client(),operator=new Client();
 assert.ok((await guest.req('/help/resources')).resources.some(r=>r.url==='tel:109'));
 await guest.req('/auth/me','GET',undefined,401);
 assert.equal((await guest.req('/auth/login','POST',{email:'no@account.test',password:'none'},403)).code,'CSRF_INVALID');
@@ -49,12 +44,12 @@ const recipients=await student.req('/support/recipients');const request={teacher
 await student.req('/support/requests','POST',{...request,consent:false},400);
 const [sent,repeat]=await Promise.all([student.req('/support/requests','POST',request),alt.req('/support/requests','POST',request)]);assert.equal(sent.id,repeat.id);assert.equal((await student.req('/support/requests')).items.length,1);
 assert.equal((await student.req('/support/requests/by-client-id/'+request.clientRequestId)).id,sent.id);await student.req('/support/requests','POST',{...request,message:'다른 내용'},409);
-assert.equal((await teacher.login('teacher@teumsae.test')).status,'MFA_REQUIRED');await teacher.req('/auth/mfa/verify','POST',{code:code('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')});await teacher.csrf();
+assert.equal((await teacher.login('teacher@teumsae.test')).status,'SIGNED_IN');
 await teacher.req(journal,'GET',undefined,403);const inbox=await teacher.req('/teacher/requests');assert.equal(inbox.items.length,1);assert.equal(inbox.items[0].studentName,'하늘');assert.ok(!('note' in inbox.items[0]));
 for(const [i,status] of ['ACKNOWLEDGED','SCHEDULING','COMPLETED'].entries())await teacher.req(`/teacher/requests/${sent.id}/status`,'PATCH',{status,expectedVersion:i+1});
 assert.equal((await student.req('/support/requests/'+sent.id)).history.length,4);
 assert.equal((await teacher.req('/teacher/classes/demo-class/mood-stats')).today.status,'VISIBLE');const report=await teacher.req('/teacher/classes/demo-class/mood-trends');assert.equal(report.supportScore.status,'PARTIAL');assert.equal(report.alertPriority,'STANDARD');
-const p='/admin/reference-stat-imports';await admin.login('admin@teumsae.test');await admin.req('/auth/mfa/verify','POST',{code:code('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')});await admin.csrf();
+const p='/admin/reference-stat-imports';assert.equal((await admin.login('admin@teumsae.test')).status,'SIGNED_IN');
 await student.req('/privacy/me/consents/CONVERSATION_PROVIDER','PUT',{noticeVersion:'2026-01',granted:true},503);
 assert.equal((await teacher.req('/teacher/school-calendar')).status,'NOT_CONFIGURED');
 await admin.req('/admin/school','PATCH',{neisOfficeCode:'B10'},400);
@@ -76,7 +71,7 @@ const studentEmail='fresh'+randomUUID()+'@teumsae.test';const newUser=new Client
 assert.equal((await newUser.req('/auth/login','POST',{email:studentEmail,password:'Another-demo!'},403)).code,'GUARDIAN_PENDING');const waiting=(await admin.req('/admin/guardian-verifications')).items.find(r=>r.name==='합성 학생');await admin.req(`/admin/guardian-verifications/${waiting.id}`,'PATCH',{verified:true});await newUser.login(studentEmail,'Another-demo!');assert.equal((await newUser.req(journal)).note,null);await newUser.req('/support/requests/'+sent.id,'GET',undefined,404);
 assert.equal((await newUser.req(journal+'/drawing','GET',undefined,404)).code,'NOT_FOUND');
 const otherTeacher=new Client(),otherAdmin=new Client(),otherStudent=new Client();
-for(const [cl,em] of [[otherTeacher,'teacher-other@teumsae.test'],[otherAdmin,'admin-other@teumsae.test']]){await cl.login(em);await cl.req('/auth/mfa/verify','POST',{code:code('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')});await cl.csrf();}
+for(const [cl,em] of [[otherTeacher,'teacher-other@teumsae.test'],[otherAdmin,'admin-other@teumsae.test']]) assert.equal((await cl.login(em)).status,'SIGNED_IN');
 assert.equal((await otherTeacher.req('/teacher/reference-stats')).items.length,0);
 const otherFile=new FormData();otherFile.append('sourceId','DT_1B34E11');otherFile.append('mode','CSV_UPLOAD');otherFile.append('file',new Blob([death.replaceAll(',10,',',3,')]),'other.csv');
 assert.equal((await otherAdmin.req(p,'POST',otherFile)).status,'SUCCEEDED');
@@ -85,4 +80,59 @@ await otherTeacher.req('/teacher/classes/demo-class/mood-stats','GET',undefined,
 await otherStudent.login('student-other@teumsae.test');await otherStudent.req('/posts/'+post,'GET',undefined,404);await otherStudent.req(exportUrl,'GET',undefined,404);await otherStudent.req(`/chat/sessions/${ch}/messages`,'GET',undefined,404);
 await student.req(`/chat/sessions/${ch}`,'DELETE');assert.equal((await student.req('/chat/sessions')).session,null);await student.req(`/chat/sessions/${ch}/messages`,'GET',undefined,410);
 await student.req('/auth/logout','POST');await student.req('/auth/me','GET',undefined,401);
-console.log('PASS: identity/CSRF/MFA, school isolation, mood concurrency, notes and drawing, forum, resumable chat + local draft + safety, idempotent support + teacher statuses, privacy export, NEIS config, CSV revisions, classroom report, logout');
+
+const platform='/platform/schools',sampleClasses=platform+'/sample-school/classes';
+const sampleScores=sampleClasses+'/sample-priority/scores';
+assert.equal((await operator.login('operator@teumsae.test')).status,'SIGNED_IN');
+assert.equal((await operator.req('/auth/me')).role,'PLATFORM_ADMIN');
+await student.req(sampleScores,'GET',undefined,401);
+await otherStudent.req(sampleScores,'GET',undefined,403);
+await teacher.req(sampleScores,'GET',undefined,403);
+await admin.req(sampleScores,'GET',undefined,403);
+await operator.req('/admin/members','GET',undefined,403);
+await operator.req('/teacher/requests','GET',undefined,403);
+await operator.req(platform+'/demo-school/classes/sample-priority/scores','GET',undefined,404);
+assert.equal((await operator.req(sampleClasses)).items.length,5);
+const scores=await operator.req(sampleScores);
+assert.equal(scores.items.length,12);
+const individual=scores.items.find(row=>row.id==='sample-priority-0');
+assert(individual.meetsThreshold);
+assert.equal(individual.days.length,7);
+assert.equal(individual.total,individual.days.reduce((sum,day)=>sum+day.points,0));
+assert(individual.days.some(day=>day.moodPoints===1)&&individual.days.some(day=>day.textPoints===1));
+if(scores.drawingScoring)assert(scores.items.some(row=>row.days.some(day=>day.drawingPoints===1)));
+
+const school=await operator.req(platform,'POST',{name:'초대 검증 학교',regionCode:'11'});
+const cls=await operator.req(platform+'/'+school.id+'/classes','POST',{name:'초대 검증 학급',enrollment:12});
+async function join(client,role,inviteCode){
+ const email='join-'+randomUUID()+'@teumsae.test',password='Another-demo!';
+ await client.csrf();
+ assert.equal((await client.req('/auth/signup','POST',{inviteCode,email,name:role,password})).status,'CREATED');
+ assert.equal((await client.login(email,password)).status,'SIGNED_IN');
+ return client.req('/auth/me');
+}
+const schoolAdmin=new Client(),assignedTeacher=new Client(),assignedStudent=new Client();
+const leaderInvite=await operator.req(platform+'/'+school.id+'/administrator-invitations','POST');
+assert.equal((await join(schoolAdmin,'학교 운영자',leaderInvite.inviteCode)).role,'SCHOOL_ADMIN');
+await schoolAdmin.req(platform+'/'+school.id+'/administrator-invitations','POST',undefined,403);
+await schoolAdmin.req('/admin/invitations','POST',{role:'SCHOOL_ADMIN'},400);
+await schoolAdmin.req('/admin/invitations','POST',{role:'STUDENT',classId:'demo-class'},404);
+const teacherInvite=await schoolAdmin.req('/admin/invitations','POST',{role:'TEACHER',classId:cls.id});
+assert.equal((await join(assignedTeacher,'교사',teacherInvite.inviteCode)).role,'TEACHER');
+assert.equal((await assignedTeacher.req('/teacher/classes')).items[0].id,cls.id);
+await assignedTeacher.req('/posts','GET',undefined,403);
+const studentInvite=await schoolAdmin.req('/admin/invitations','POST',{role:'STUDENT',classId:cls.id,guardianRequired:false});
+const newMember=await join(assignedStudent,'학생',studentInvite.inviteCode);
+assert.equal(newMember.className,cls.name);
+const assignedScores=platform+'/'+school.id+'/classes/'+cls.id+'/scores';
+assert.equal((await operator.req(assignedScores)).items[0].id,newMember.id);
+assert.equal((await schoolAdmin.req('/admin/members?role=TEACHER')).items.length,1);
+await admin.req('/admin/members/'+newMember.id,'DELETE',{confirmName:'학생'},404);
+await schoolAdmin.req('/admin/members/'+newMember.id,'DELETE',{confirmName:'학생'});
+await assignedStudent.req('/auth/me','GET',undefined,401);
+assert.equal((await operator.req(assignedScores)).items.length,0);
+const oldAccount=new Client();
+await oldAccount.csrf();
+await oldAccount.req('/auth/login','POST',{email:'test-operator@teumsae.test',password:'Teumsae-demo!'},401);
+await operator.req('/test/safety-scores','GET',undefined,404);
+console.log('PASS: community/journal and API regression, password login, scoped invitations, school/class registration, platform-only individual scores, assigned teacher, school roster removal');

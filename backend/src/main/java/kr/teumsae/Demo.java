@@ -4,19 +4,19 @@ import java.time.*;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 import static kr.teumsae.Api.*;
 
 @Configuration @Profile("demo & !production")
 class Demo {
-    static final String SECRET="JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
-    @Bean ApplicationRunner demoData(Api a,PasswordEncoder pe,Totp totp){return args->{
-        String enc=totp.encrypt(SECRET);
+    @Bean ApplicationRunner demoData(Api a,PasswordEncoder pe,TransactionTemplate tx){return args->tx.executeWithoutResult(status->{
+        var pw=pe.encode("Teumsae-demo!");
         if(a.one("select id from schools where id='demo-school'")==null){
-        var pw=pe.encode("Teumsae-demo!");a.db.update("insert into schools(id,name,region,opens,alternative,alerts) values('demo-school','하늘중학교','11','평일 09:00–17:00','학교 밖에서는 청소년상담 1388을 이용할 수 있어요.',true)");
+        a.db.update("insert into schools(id,name,region,opens,alternative,alerts) values('demo-school','하늘중학교','11','평일 09:00–17:00','학교 밖에서는 청소년상담 1388을 이용할 수 있어요.',true)");
         a.db.update("insert into classes values('demo-class','demo-school','2학년 3반',25)");
-        insert(a,"student","student@teumsae.test",pw,"하늘","STUDENT",null);insert(a,"teacher","teacher@teumsae.test",pw,"서하늘 선생님","TEACHER",enc);insert(a,"admin","admin@teumsae.test",pw,"학교 운영자","SCHOOL_ADMIN",enc);
+        insert(a,"student","student@teumsae.test",pw,"하늘","STUDENT");insert(a,"teacher","teacher@teumsae.test",pw,"서하늘 선생님","TEACHER");insert(a,"admin","admin@teumsae.test",pw,"학교 운영자","SCHOOL_ADMIN");
         a.db.update("insert into class_teachers values('demo-class','teacher')");
-        for(int i=0;i<14;i++)insert(a,"peer-"+i,"peer"+i+"@teumsae.test",pw,"예시 학생 "+i,"STUDENT",null);
+        for(int i=0;i<14;i++)insert(a,"peer-"+i,"peer"+i+"@teumsae.test",pw,"예시 학생 "+i,"STUDENT");
         var week=a.today().with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         for(int i=0;i<14;i++){for(int d=0;d<5;d++){mood(a,"peer-"+i,week.minusWeeks(2).plusDays(d),i<3?"WORRIED":i<8?"JOY":"CALM");mood(a,"peer-"+i,week.minusWeeks(1).plusDays(d),i<6?"WORRIED":i<10?"JOY":"CALM");}mood(a,"peer-"+i,a.today(),i<4?"WORRIED":i<9?"JOY":"CALM");}
         mood(a,"student",a.today().minusDays(1),"CALM");mood(a,"student",a.today().minusDays(3),"JOY");mood(a,"student",a.today().minusDays(5),"WORRIED");
@@ -35,13 +35,16 @@ class Demo {
             var password=pe.encode("Teumsae-demo!");
             for(var role:java.util.List.of("teacher","admin","student")){
                 var roleName=switch(role){case "teacher"->"TEACHER";case "admin"->"SCHOOL_ADMIN";default->"STUDENT";};
-                a.db.update("insert into members(id,school_id,class_id,email,password_hash,name,role,approved,guardian,totp_secret) values(?,'demo-second-school',?,?,?,?,?,true,'NOT_REQUIRED',?)","other-"+role,role.equals("student")?"demo-second-class":null,role+"-other@teumsae.test",password,"예시 "+role,roleName,role.equals("student")?null:enc);
+                a.db.update("insert into members(id,school_id,class_id,email,password_hash,name,role,approved,guardian) values(?,'demo-second-school',?,?,?,?,?,true,'NOT_REQUIRED')","other-"+role,role.equals("student")?"demo-second-class":null,role+"-other@teumsae.test",password,"예시 "+role,roleName);
             }
             a.db.update("insert into class_teachers values('demo-second-class','other-teacher')");
         }
-        a.db.update("update members set totp_secret=?,totp_last=-1 where id in ('teacher','admin','other-teacher','other-admin')",enc);
-    };}
-    void insert(Api a,String id,String email,String pw,String name,String role,String secret){a.db.update("insert into members(id,school_id,class_id,email,password_hash,name,role,approved,guardian,totp_secret) values(?,'demo-school',?,?,?,?,?,true,'NOT_REQUIRED',?)",id,role.equals("STUDENT")?"demo-class":null,email,pw,name,role,secret);}
+        if(a.one("select id from members where id='demo-platform'")==null)
+            a.db.update("insert into members(id,email,password_hash,name,role,approved,guardian) values('demo-platform',?,?,?,'PLATFORM_ADMIN',true,'NOT_REQUIRED')",
+                "operator@teumsae.test",pw,"전체 운영자");
+        if(a.one("select id from schools where id=?",DemoSampleData.SCHOOL)==null)new DemoSampleData(a).seed(pw);
+    });}
+    void insert(Api a,String id,String email,String pw,String name,String role){a.db.update("insert into members(id,school_id,class_id,email,password_hash,name,role,approved,guardian) values(?,'demo-school',?,?,?,?,?,true,'NOT_REQUIRED')",id,role.equals("STUDENT")?"demo-class":null,email,pw,name,role);}
     void mood(Api a,String who,LocalDate d,String mood){a.db.update("insert into moods values (?,?,?)",who,d,mood);}
     void post(Api a,String id,String who,String title,String text,long minutes){a.db.update("insert into posts(id,school_id,author_id,title,body,created_at) values(?,'demo-school',?,?,?,?)",id,who,title,text,a.now().minusMinutes(minutes));}
 }

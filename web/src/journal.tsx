@@ -2,8 +2,8 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react
 import {ArrowRight,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,Eraser,PenTool,Undo2,Trash2} from 'lucide-react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
-import {api,ask,kst,moods,type List,type Mood,type Safety} from './api';
-import {Empty,Feedback,Heading,Load,MoodPicker,Panel,SafetyBox} from './ui';
+import {api,ask,kst,moods,type List,type Mood} from './api';
+import {Empty,Feedback,Heading,Load,MoodPicker,Panel} from './ui';
 import {SaveIndicator,useAutosave} from './autosave';
 import {MoodFace} from './mood-face';
 
@@ -15,7 +15,7 @@ type Month={days:{date:string;mood:Mood|null;entryCount:number}[]};
 export function Journal(){
  const today=kst(),[params,setParams]=useSearchParams(),requested=params.get('date')??'';
  const selected=/^\d{4}-\d{2}-\d{2}$/.test(requested)&&requested<=today&&Number.isFinite(Date.parse(requested))&&new Date(requested).toISOString().slice(0,10)===requested?requested:null;
- const [month,setMonth]=useState((selected??today).slice(0,7)),[safe,setSafe]=useState<Safety|null>(null);
+ const [month,setMonth]=useState((selected??today).slice(0,7));
  const calendar=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
  const previous=useRef<{rect:DOMRect;color:string}|null>(null),motion=useRef<Animation|null>(null),focusDate=useRef<string|null>(null);
  const q=ask<Month>(selected?undefined:'/journal/month?month='+month);
@@ -28,7 +28,6 @@ export function Journal(){
   previous.current=surface?{rect:surface.getBoundingClientRect(),color:getComputedStyle(surface).backgroundColor}:null;
   focusDate.current=date?null:selected;
   if(!date&&selected)setMonth(selected.slice(0,7));
-  setSafe(null);
   const next=new URLSearchParams(params);
   if(date)next.set('date',date);else next.delete('date');
   setParams(next,{replace:true,preventScrollReset:true});
@@ -57,7 +56,6 @@ export function Journal(){
  },[selected,q.isPending]);
  return <>
   <Heading kicker="MY JOURNAL" title="개인 기록장" description={selected?undefined:'달력에서 날짜를 골라 하루를 기록해 보세요.'}/>
-  {safe&&selected&&<SafetyBox value={safe}/>}
   <div className={'journal-workspace'+(selected?' has-day':'')}>
    <div className="journal-calendar" id="journal-calendar" ref={calendar} tabIndex={-1}>
     {selected?<button type="button" className="calendar-island" ref={toggle} onClick={()=>changeDate(null)} aria-label="마음 달력 열기" aria-expanded={false}><CalendarDays size={24}/><ChevronDown size={15}/></button>:<div className="calendar-sheet">
@@ -69,7 +67,7 @@ export function Journal(){
      })}</div></Load>
     </div>}
    </div>
-   {selected&&(day.data?<DayEditor key={selected} data={day.data} onSafety={setSafe}/>:<div className="journal-mood journal-load"><Load query={day}>{null}</Load></div>)}
+   {selected&&(day.data?<DayEditor key={selected} data={day.data}/>:<div className="journal-mood journal-load"><Load query={day}>{null}</Load></div>)}
   </div>
  </>;
 }
@@ -90,7 +88,7 @@ function useDayCache(path:string,date:string){
  };
 }
 
-function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
+function DayEditor({data}:{data:Day}){
  const path=`/journal/days/${data.date}`,patch=useDayCache(path,data.date);
  const [mood,setMood]=useState(data.mood),[folded,setFolded]=useState(false);
  const moodToggle=useRef<HTMLButtonElement>(null),picker=useRef<HTMLDivElement>(null),moveFocus=useRef(false);
@@ -124,24 +122,22 @@ function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
     <Panel title="커뮤니티 활동" className="journal-activity"><Activity date={data.date} path={path}/></Panel>
     <Panel title="드로잉" className="journal-drawing"><DrawingPad path={path} drawing={data.drawing} onSaved={drawing=>patch({drawing})}/></Panel>
    </div>
-   <Panel title="일지" className="journal-note"><TextEditor path={path+'/note'} entry={data.note} label="이날의 일지" onSaved={note=>patch({note})} onSafety={onSafety}/></Panel>
-   {data.summary&&<Panel title="대화 요약" className="journal-note"><TextEditor path={path+'/summary'} entry={data.summary} label="대화 요약" onSaved={summary=>patch({summary})} onSafety={onSafety}/></Panel>}
+   <Panel title="일지" className="journal-note"><TextEditor path={path+'/note'} entry={data.note} label="이날의 일지" onSaved={note=>patch({note})}/></Panel>
+   {data.summary&&<Panel title="저장한 메모" className="journal-note"><TextEditor path={path+'/summary'} entry={data.summary} label="저장한 메모" onSaved={summary=>patch({summary})}/></Panel>}
   </div>
  </>;
 }
 
-function TextEditor({path,entry,label,onSaved,onSafety}:{path:string;entry:TextEntry|null;label:string;onSaved:(entry:TextEntry|null)=>void;onSafety:(s:Safety)=>void}){
- const [text,setText]=useState(entry?.text??''),version=useRef(entry?.version??0),mounted=useRef(true);
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+function TextEditor({path,entry,label,onSaved}:{path:string;entry:TextEntry|null;label:string;onSaved:(entry:TextEntry|null)=>void}){
+ const [text,setText]=useState(entry?.text??''),version=useRef(entry?.version??0);
  const save=useAutosave(async(next:string)=>{
   if(!next.trim()){
    if(!version.current)return;
    await api(path,'DELETE',{expectedVersion:version.current});
    version.current=0;onSaved(null);return;
   }
-  const r=await api<TextEntry&{safetyNotice?:Safety}>(path,'PUT',{text:next,expectedVersion:version.current});
+  const r=await api<TextEntry>(path,'PUT',{text:next,expectedVersion:version.current});
   version.current=r.version;onSaved({version:r.version,text:r.text});
-  if(r.safetyNotice&&mounted.current)onSafety(r.safetyNotice);
  },650);
  return <><textarea aria-label={label} rows={4} maxLength={8000} value={text} placeholder="이날 있었던 일을 남겨 보세요." onChange={e=>{setText(e.target.value);save.queue(e.target.value);}} onBlur={()=>void save.flush()}/><SaveIndicator {...save}/></>;
 }

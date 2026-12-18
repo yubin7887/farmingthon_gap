@@ -2,10 +2,10 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
 export const moods=[['JOY','기뻐요','😊','#feeab7'],['CALM','편안해요','😌','#d7f1df'],['WORRIED','걱정돼요','😟','#ffead9'],['SAD','슬퍼요','😢','#dfe8ff'],['EXCITED','신나요','😄','#f9ddf1']] as const;
 export type Mood=typeof moods[number][0];
-export type Role='STUDENT'|'TEACHER'|'SCHOOL_ADMIN'|'TEST_OPERATOR';
+export type Role='STUDENT'|'TEACHER'|'SCHOOL_ADMIN'|'PLATFORM_ADMIN';
+export const regions:Record<string,string>={'11':'서울','26':'부산','27':'대구','28':'인천','29':'광주','30':'대전','31':'울산','36':'세종','41':'경기','42':'강원','43':'충북','44':'충남','45':'전북','46':'전남','47':'경북','48':'경남','50':'제주'};
 export type Me={id:string;name:string;role:Role;schoolName:string;className:string|null};
 export type List<T>={items:T[],nextCursor:string|null};
-export type Safety={kind:'IMMEDIATE_GUIDANCE'|'CHECK_IN';message:string;guidanceVersion:string;expiresAt:string};
 export type Entry={id:string;title:string;text:string;createdAt:string;version:number;own:boolean;reactionCount:number;commentCount:number;viewCount:number;reacted:boolean};
 export type Comment=Pick<Entry,'id'|'text'|'createdAt'|'version'|'own'>;
 export type SupportItem={id:string;teacherName?:string;studentName?:string;message:string;urgency:'STANDARD'|'QUICK_CHECK';status:string;version:number;createdAt:string;updatedAt:string;history:{status:string;at:string}[]};
@@ -20,7 +20,7 @@ export async function api<T=unknown>(path:string,method='GET',data?:object,signa
  if(!res.ok){const err=await res.json().catch(()=>({}));if(refresh&&method!=='GET'&&err.code==='CSRF_INVALID'&&!requests.aborted){csrf=undefined;return api<T>(path,method,data,signal,false);}
  if(res.status===401&&!path.startsWith('/auth/')&&!requests.aborted)window.dispatchEvent(new Event('teumsae-session-expired'));
  throw new ApiError(res.status,err.code??'HTTP_ERROR',err.message??'연결 상태를 확인하고 다시 시도해 주세요.');}
- if(['/auth/login','/auth/logout','/auth/mfa/verify'].includes(path))csrf=undefined;
+ if(['/auth/login','/auth/logout'].includes(path))csrf=undefined;
  return res.status===204?null as T:res.json();
 }
 export const ask=<T,>(path:string|undefined,key?:string[])=>useQuery({queryKey:key??[path],enabled:!!path,queryFn:({signal})=>api<T>(path!,'GET',undefined,signal),retry:0});

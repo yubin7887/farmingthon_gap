@@ -13,13 +13,12 @@
 | Gemini 성인 합성 평가만 | [Google AI Studio API Keys](https://aistudio.google.com/app/apikey)에 로그인 → 평가용 프로젝트 선택/생성 → **Create API key**. [현재 키 안내](https://aistudio.google.com/docs/api-key) 확인 | **격리된 성인 평가 프로세스만** `GEMINI_API_KEY`, `SYNTHETIC_ADULT_EVAL=1`, `python eval_gemini_synthetic.py`. 테스트는 코드에 포함된 고정 합성 문장만 보냄 |
 | KoBERT 게시글·댓글 감정 분류(합성 데모) | API 키 없음. README의 모델 설치·다운로드 명령 실행 | FastAPI: `KOBERT_EMOTION_ENABLED=1`; 별도 모델 키나 추가 학습 불필요. Spring은 demo 프로필 |
 | 위기 문맥 KoBERT·CLIP | 공개 코드/가중치는 보통 API 키 없음. 승인된 KoBERT 헤드와 검토된 CLIP 설정을 준비 | FastAPI: `KOBERT_APPROVED_HEAD`, `CLIP_ENABLED`, `CLIP_T`, `CLIP_M`, `CLIP_POLICY_VERSION`. `DRAWING_SCORING`은 기본 `false` 유지 |
-| 교직원 MFA | 발급 사이트 없음. 서버 암호화 키는 운영자가 한 번 생성. 교직원 개인 TOTP는 첫 로그인 때 앱에서 등록 | Spring: `TOTP_ENCRYPTION_KEY`; 재시작 때 같은 값을 사용 |
 
 DataZoom과 Wee 기관 검색은 [DataZoom](https://datazoom.kfsp.or.kr/main.do)·[Wee 기관찾기](https://www.wee.go.kr/center?menuId=MENU002100100000000)를 참고해 학교 담당자가 확인합니다. 현재 프로젝트는 두 사이트에서 자동 수집하지 않으며, 별도 키 등록도 없습니다. 정서·행동특성검사 공개표는 CSV 등록이라 키가 없습니다.
 
 ## 틈새와 틈새대화 · Gemini 연결 진단
 
-[Google AI Studio Gemini API 추가 약관(연령 요건)](https://aistudio.google.com/docs/terms#age-requirements)은 만 18세 미만을 대상으로 하거나 접근할 가능성이 있는 앱에 이 API를 사용하는 것을 제한합니다. 틈새의 학생용 대화는 `GEMINI_API_KEY`를 읽거나, 그 키로 학생 대화를 전송하지 않습니다. `START-DEMO.cmd`와 `START-SAFETY-TEST.cmd`는 외부 AI 연결을 끕니다.
+[Google AI Studio Gemini API 추가 약관(연령 요건)](https://aistudio.google.com/docs/terms#age-requirements)은 만 18세 미만을 대상으로 하거나 접근할 가능성이 있는 앱에 이 API를 사용하는 것을 제한합니다. 틈새의 학생용 대화는 `GEMINI_API_KEY`를 읽거나, 그 키로 학생 대화를 전송하지 않습니다. `START-DEMO.cmd`는 외부 AI 연결을 끕니다.
 
 성인 개발자가 격리된 환경에서 발급받은 키를 확인하려면 아래를 실행하세요. FastAPI 의존성 설치가 필요하며, 스크립트는 현재 프로세스 또는 Windows 사용자 범위의 `GEMINI_API_KEY`를 임시로 가져옵니다. 키를 인자로 전달하거나 출력하지 않습니다.
 
@@ -47,10 +46,9 @@ $env:KOSIS_DT_1B34E11_SPEC = Get-Content .\config\kosis-death.json -Raw -Encodin
 java -jar backend/target/teumsae-app.jar --spring.profiles.active=production
 ```
 
-내부 공유 비밀 및 운영 TOTP 키 생성은 각각 다른 값으로 실행하세요. 값은 신뢰할 수 있는 비밀 저장소에 직접 저장하고, 이미 운영 계정이 있으면 기존 TOTP 키를 덮어쓰지 마세요.
+내부 공유 비밀은 다음 명령으로 생성하고 서버의 비밀 저장소에 저장하세요.
 
 ```powershell
-# 한 번씩 실행해 별도 값 2개를 생성
 node -p "require('node:crypto').randomBytes(32).toString('base64')"
 ```
 
