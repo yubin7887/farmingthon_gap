@@ -84,8 +84,8 @@ schemas.Drawing=obj({version:i,analysisState:ref('AnalysisState'),excludedFromSu
 const platform='/platform/schools',platformClasses=platform+'/{schoolId}/classes',platformScores=platformClasses+'/{classId}/scores';
 const school=obj({id:s,name:s,regionCode:s}),schoolClass=obj({id:s,name:s,enrollment:i});
 const scoreAnalysisState=en('NO_RECORD','DISABLED','PENDING','READY','UNAVAILABLE','EXCLUDED');
-const scoreDay=obj({date,mood:nu(ref('Mood')),moodPoints:i,textPoints:i,drawingPoints:i,points:i,notePoints:i,communityPoints:i,chatPoints:i,hasChat:b,noteAnalysisState:scoreAnalysisState,drawingAnalysisState:scoreAnalysisState});
-const scorePage=obj({syntheticOnly:{const:true},date,threshold:i,drawingScoring:b,items:arr(obj({id:s,name:s,email:s,total:i,meetsThreshold:b,days:arr(scoreDay)},['id','name','total','meetsThreshold','days'])),nextCursor:nu(s)});
+const scoreDay=obj({date,mood:nu(ref('Mood')),moodPoints:i,textPoints:num,drawingPoints:i,points:num,notePoints:num,postPoints:num,commentPoints:num,communityPoints:num,chatPoints:num,hasChat:b,noteAnalysisState:scoreAnalysisState,drawingAnalysisState:scoreAnalysisState});
+const scorePage=obj({syntheticOnly:{const:true},date,threshold:i,drawingScoring:b,items:arr(obj({id:s,name:s,email:s,total:num,meetsThreshold:b,days:arr(scoreDay)},['id','name','total','meetsThreshold','days'])),nextCursor:nu(s)});
 const inputs={
  'POST /journal/days/{date}/analysis-retry':obj({source:en('NOTE','DRAWING'),expectedVersion:v}),
  'POST /posts/{postId}/analysis-retry':ref('Version'),'POST /posts/{postId}/comments/{commentId}/analysis-retry':ref('Version'),

@@ -6313,7 +6313,7 @@
                             "type": "string"
                           },
                           "total": {
-                            "type": "integer"
+                            "type": "number"
                           },
                           "meetsThreshold": {
                             "type": "boolean"
@@ -6341,22 +6341,28 @@
                                   "type": "integer"
                                 },
                                 "textPoints": {
-                                  "type": "integer"
+                                  "type": "number"
                                 },
                                 "drawingPoints": {
                                   "type": "integer"
                                 },
                                 "points": {
-                                  "type": "integer"
+                                  "type": "number"
                                 },
                                 "notePoints": {
-                                  "type": "integer"
+                                  "type": "number"
+                                },
+                                "postPoints": {
+                                  "type": "number"
+                                },
+                                "commentPoints": {
+                                  "type": "number"
                                 },
                                 "communityPoints": {
-                                  "type": "integer"
+                                  "type": "number"
                                 },
                                 "chatPoints": {
-                                  "type": "integer"
+                                  "type": "number"
                                 },
                                 "hasChat": {
                                   "type": "boolean"
@@ -6392,6 +6398,8 @@
                                 "drawingPoints",
                                 "points",
                                 "notePoints",
+                                "postPoints",
+                                "commentPoints",
                                 "communityPoints",
                                 "chatPoints",
                                 "hasChat",

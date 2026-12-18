@@ -75,7 +75,7 @@ class PlatformAdministration {
         var date=a.today();
         var students=roster.stream().limit(30).map(row->{
             var days=support.breakdown(s(row,"id"),date);
-            int total=days.stream().mapToInt(day->n(day,"points")).sum();
+            double total=Support.totalPoints(days);
             var score=m("id",row.get("id"),"name",row.get("name"),"total",total,
                 "meetsThreshold",total>=Support.OFFER_THRESHOLD,"days",days);
             if(row.containsKey("email"))score.put("email",row.get("email"));

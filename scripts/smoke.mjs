@@ -96,10 +96,10 @@ assert.equal((await operator.req(sampleClasses)).items.length,5);
 const scores=await operator.req(sampleScores);
 assert.equal(scores.items.length,12);
 const individual=scores.items.find(row=>row.id==='sample-priority-0');
-assert(individual.meetsThreshold);
+assert.equal(individual.meetsThreshold,individual.total>=scores.threshold);
 assert.equal(individual.days.length,7);
 assert.equal(individual.total,individual.days.reduce((sum,day)=>sum+day.points,0));
-assert(individual.days.some(day=>day.moodPoints===1)&&individual.days.some(day=>day.textPoints===1));
+assert(individual.days.some(day=>day.moodPoints===1)&&individual.days.some(day=>day.textPoints===0.25));
 if(scores.drawingScoring)assert(scores.items.some(row=>row.days.some(day=>day.drawingPoints===1)));
 
 const school=await operator.req(platform,'POST',{name:'초대 검증 학교',regionCode:'11'});

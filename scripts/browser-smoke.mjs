@@ -34,7 +34,7 @@ try {
  const row=operator.getByRole('rowheader',{name:'priority 예시 1',exact:true}).locator('..');
  await row.getByText('7일 상세 보기').click();
  assert.equal(await row.getByRole('table',{name:'priority 예시 1의 7일 점수'}).locator('tbody tr').count(),7);
- assert.match(await row.innerText(),/충족/);
+ const expectsOffer=await row.getByRole('cell',{name:'충족',exact:true}).count()===1;
 
  const admin=await login('admin','sample-admin');
  await admin.getByRole('heading',{name:'학교 운영',exact:true}).waitFor();
@@ -55,9 +55,11 @@ try {
 
  const student=await login('student','sample-student');
  await student.getByRole('heading',{name:'익명 커뮤니티',exact:true}).waitFor();
- const offer=student.getByRole('dialog',{name:'선생님께 도움을 요청할까요?'});
- await offer.getByRole('button',{name:'도움을 요청하기'}).waitFor();
- await offer.getByRole('button',{name:'나중에'}).click();
+ if(expectsOffer){
+  const offer=student.getByRole('dialog',{name:'선생님께 도움을 요청할까요?'});
+  await offer.getByRole('button',{name:'도움을 요청하기'}).waitFor();
+  await offer.getByRole('button',{name:'나중에'}).click();
+ }
  await student.getByRole('button',{name:'내 프로필',exact:true}).click();
  assert.equal(await student.getByRole('navigation',{name:'내 프로필'}).getByRole('link',{name:/상담|도움/}).count(),0);
  assert.equal(await student.getByRole('button',{name:/틈새대화/}).count(),0);

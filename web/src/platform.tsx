@@ -6,7 +6,7 @@ import {Empty,Feedback,Heading,Load,Panel} from './ui';
 type School={id:string;name:string;regionCode:string;scorePreview?:boolean};
 type Class={id:string;name:string;enrollment:number};
 type ScoreAnalysisState='NO_RECORD'|'DISABLED'|'PENDING'|'READY'|'UNAVAILABLE'|'EXCLUDED';
-type Day={date:string;mood:Mood|null;moodPoints:number;textPoints:number;drawingPoints:number;points:number;notePoints:number;communityPoints:number;chatPoints:number;hasChat:boolean;noteAnalysisState:ScoreAnalysisState;drawingAnalysisState:ScoreAnalysisState};
+type Day={date:string;mood:Mood|null;moodPoints:number;textPoints:number;drawingPoints:number;points:number;notePoints:number;postPoints:number;commentPoints:number;chatPoints:number;hasChat:boolean;noteAnalysisState:ScoreAnalysisState;drawingAnalysisState:ScoreAnalysisState};
 type Student={id:string;name:string;email?:string;total:number;meetsThreshold:boolean;days:Day[]};
 type ScorePage=List<Student>&{date:string;threshold:number;drawingScoring:boolean};
 type Invitation={inviteCode:string;expiresAt:string};
@@ -100,12 +100,12 @@ function ClassScores({path,name}:{path:string;name:string}){
        <tbody>{student.days.map(day=><tr key={day.date}>
         <td><time dateTime={day.date}>{day.date}</time>{day.date===data?.date&&<><br/><small className="muted">오늘</small></>}</td>
         <td><strong>{day.moodPoints}점</strong><br/><small className="muted">{moods.find(([value])=>value===day.mood)?.[1]??'기분 기록 없음'}</small></td>
-        <td><strong>{day.textPoints}점</strong><br/><small className="muted">일지 {day.notePoints}점 · {analysisLabel[day.noteAnalysisState]}<br/>게시글·댓글 {day.communityPoints}점<br/>{day.hasChat?`채팅 ${day.chatPoints}점`:'채팅 없음'}</small></td>
+        <td><strong>{day.textPoints}점</strong><br/><small className="muted">일지 {day.notePoints}점 · {analysisLabel[day.noteAnalysisState]}<br/>게시글 {day.postPoints}점<br/>댓글 {day.commentPoints}점<br/>{day.hasChat?`채팅 ${day.chatPoints}점`:'채팅 없음'}</small></td>
         <td><strong>{day.drawingPoints}점</strong><br/><small className="muted">{analysisLabel[day.drawingAnalysisState]}</small></td><td>{day.points}</td>
        </tr>)}</tbody>
        <tfoot><tr><th scope="row">7일 합계</th><td>{student.days.reduce((total,day)=>total+day.moodPoints,0)}</td><td>{student.days.reduce((total,day)=>total+day.textPoints,0)}</td><td>{student.days.reduce((total,day)=>total+day.drawingPoints,0)}</td><td><strong>{student.total}</strong></td></tr></tfoot>
       </table>
-      <p className="muted">기분 점수는 그날 마지막으로 저장한 기분이 걱정돼요·슬퍼요이면 1점이에요. 문장 점수는 하루 최대 1점, 전체 합계는 하루 최대 2점이에요.</p>
+      <p className="muted">기분 점수는 그날 마지막으로 저장한 기분이 걱정돼요·슬퍼요이면 1점이에요. 문장 점수는 일지·게시글·댓글·채팅에서 각각 하루 최대 0.25점, 전체 합계는 하루 최대 2점이에요.</p>
      </details></td>
     </tr>)}</tbody>
    </table>

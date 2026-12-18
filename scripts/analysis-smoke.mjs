@@ -47,7 +47,7 @@ try{
  await consent('PRIVATE_NOTE_ANALYSIS');await consent('DRAWING_IMAGE_ANALYSIS');await consent('COMMUNITY_TEXT_ANALYSIS');
  await s.call(d1+'/analysis-retry',200,'POST',{source:'NOTE',expectedVersion:note.version});
  await eventually(async()=> (await s.call(d1)).noteAnalysisState==='READY');
- assert.equal((await day()).textPoints,1);
+ assert.equal((await day()).textPoints,0.25);
  const post=await s.call('/posts',200,'POST',{title:'synthetic fixture',text:'fixture-quoted'});
  const full=await s.call('/posts/'+post.id);assert.equal((await peer.call('/posts/'+post.id)).analysisState,undefined);
  await peer.call('/posts/'+post.id+'/analysis-retry',403,'POST',{expectedVersion:full.version});
@@ -56,8 +56,9 @@ try{
  const form=new FormData();form.append('expectedVersion','0');form.append('file',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jc/cAAAAASUVORK5CYII=','base64')]),'fixture.png');
  const drawing=await s.call(d1+'/drawing',200,'PUT',form);assert.equal(drawing.analysisState,'PENDING');
  await eventually(async()=> (await s.call(d1)).drawing.analysisState==='READY'&&(await s.call('/posts/'+post.id+'/comments')).items.some(x=>x.id===comment.id&&x.analysisState==='READY'));
- const {moodPoints,textPoints,drawingPoints,points}=await day();
- assert.deepEqual({moodPoints,textPoints,drawingPoints,points},{moodPoints:1,textPoints:1,drawingPoints:1,points:2});
+ const {moodPoints,textPoints,drawingPoints,points,notePoints,postPoints,commentPoints}=await day();
+ assert.deepEqual({moodPoints,textPoints,drawingPoints,points,notePoints,postPoints,commentPoints},
+  {moodPoints:1,textPoints:0.5,drawingPoints:1,points:2,notePoints:0.25,postPoints:0,commentPoints:0.25});
  assert.equal((await s.call('/support/check-in')).suggested,false);
  const daysAgo=days=>new Date(Date.parse(date+'T00:00:00Z')-days*86400000).toISOString().slice(0,10);
  for(const ago of [1,2])await s.call('/journal/days/'+daysAgo(ago)+'/mood',200,'PUT',{mood:'WORRIED'});
@@ -65,7 +66,7 @@ try{
  await s.call('/journal/days/'+daysAgo(3)+'/mood',200,'PUT',{mood:'WORRIED'});
  assert.equal((await s.call('/support/check-in')).suggested,true);
  await s.call(d1+'/analysis-corrections',200,'PUT',{source:'DRAWING',sourceVersion:drawing.version});assert.equal((await day()).drawingPoints,0);
- await s.call('/privacy/me/consents/COMMUNITY_TEXT_ANALYSIS',200,'DELETE');assert.equal((await day()).textPoints,1);
+ await s.call('/privacy/me/consents/COMMUNITY_TEXT_ANALYSIS',200,'DELETE');assert.equal((await day()).textPoints,0.25);
  const getNote=await s.call(d1);note=await s.call(d1+'/note',200,'PUT',{text:'fixture-outage',expectedVersion:getNote.note.version});
  await eventually(async()=> (await s.call(d1)).noteAnalysisState==='UNAVAILABLE');assert.equal((await day()).textPoints,0);assert.equal((await s.call('/support/check-in')).suggested,false);
  const paused=await s.call(d1+'/note',200,'PUT',{text:'fixture-paused',expectedVersion:note.version});

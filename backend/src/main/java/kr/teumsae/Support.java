@@ -16,13 +16,18 @@ class Support {
     @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' order by m.name",u.school(),u.cls()).stream().filter(r->canSelectRecipient(u,s(r,"id"))).map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
     private boolean canSelectRecipient(Member student,String teacher){return a.presentationMode()||!a.syntheticClassroom(student)||DemoSampleData.TEACHER.equals(teacher);}
     static final int OFFER_THRESHOLD=5;
+    private static final double TEXT_SOURCE_POINTS=0.25;
     @GetMapping("/support/check-in") @Transactional(readOnly=true) Object checkIn(){
-        var u=a.user("STUDENT");var days=breakdown(u.id(),a.today());return m("suggested",days.stream().mapToInt(day->n(day,"points")).sum()>=OFFER_THRESHOLD);
+        var u=a.user("STUDENT");var days=breakdown(u.id(),a.today());return m("suggested",totalPoints(days)>=OFFER_THRESHOLD);
+    }
+    static double totalPoints(List<Map<String,Object>> days){
+        return days.stream().mapToDouble(day->((Number)day.get("points")).doubleValue()).sum();
     }
     boolean usesDrawingPoints(){return drawingScoring;}
     List<Map<String,Object>> breakdown(String id,LocalDate until){
         var from=until.minusDays(6);
-        var moods=new HashMap<LocalDate,String>();var notes=new HashSet<LocalDate>();var community=new HashSet<LocalDate>();
+        var moods=new HashMap<LocalDate,String>();var notes=new HashSet<LocalDate>();
+        var posts=new HashSet<LocalDate>();var comments=new HashSet<LocalDate>();
         var chats=new HashSet<LocalDate>();var chatActivity=new HashSet<LocalDate>();var drawings=new HashSet<LocalDate>();
         var noteStates=new HashMap<LocalDate,String>();var drawingStates=new HashMap<LocalDate,String>();
         for(var r:a.db.queryForList("select day,mood from moods where member_id=? and day between ? and ?",id,from,until))
@@ -44,7 +49,19 @@ class Support {
             }
         }
         var first=from.atStartOfDay(KST).toOffsetDateTime();var last=until.plusDays(1).atStartOfDay(KST).toOffsetDateTime();
-        if(a.consent(id,"COMMUNITY_TEXT_ANALYSIS"))for(var r:a.db.queryForList("select created_at from posts where author_id=? and signal and analysis_state='READY' and not deleted and not hidden and created_at>=? and created_at<? union all select c.created_at from comments c join posts p on p.id=c.post_id where c.author_id=? and c.signal and c.analysis_state='READY' and not c.deleted and not p.deleted and not p.hidden and c.created_at>=? and c.created_at<?",id,first,last,id,first,last))community.add(stamp(r.get("created_at")).toLocalDate());
+        if(a.consent(id,"COMMUNITY_TEXT_ANALYSIS")){
+            for(var r:a.db.queryForList("""
+                select created_at, 'POST' as source from posts
+                where author_id=? and signal and analysis_state='READY' and not deleted and not hidden and created_at>=? and created_at<?
+                union all
+                select c.created_at, 'COMMENT' as source from comments c join posts p on p.id=c.post_id
+                where c.author_id=? and c.signal and c.analysis_state='READY' and not c.deleted and not p.deleted and not p.hidden
+                    and c.created_at>=? and c.created_at<?
+                """,id,first,last,id,first,last)){
+                var date=stamp(r.get("created_at")).toLocalDate();
+                (same(r,"source","POST")?posts:comments).add(date);
+            }
+        }
         for(var r:a.db.queryForList("select c.created_at,c.signal from chat_messages c join chat_sessions s on s.id=c.session_id where s.member_id=? and c.created_at>=? and c.created_at<?",id,first,last)){
             var d=stamp(r.get("created_at")).toLocalDate();chatActivity.add(d);
             if(b(r,"signal"))chats.add(d);
@@ -52,10 +69,14 @@ class Support {
         var days=new ArrayList<Map<String,Object>>();for(var d=from;!d.isAfter(until);d=d.plusDays(1)){
             var savedMood=moods.get(d);
             int mood=("WORRIED".equals(savedMood)||"SAD".equals(savedMood))?1:0, picture=drawings.contains(d)?1:0;
-            int notePoints=notes.contains(d)?1:0,communityPoints=community.contains(d)?1:0,chatPoints=chats.contains(d)?1:0;
-            int words=Math.min(1,notePoints+communityPoints+chatPoints);
+            double notePoints=notes.contains(d)?TEXT_SOURCE_POINTS:0;
+            double postPoints=posts.contains(d)?TEXT_SOURCE_POINTS:0;
+            double commentPoints=comments.contains(d)?TEXT_SOURCE_POINTS:0;
+            double chatPoints=chats.contains(d)?TEXT_SOURCE_POINTS:0;
+            double words=notePoints+postPoints+commentPoints+chatPoints;
             days.add(m("date",d,"mood",savedMood,"moodPoints",mood,"textPoints",words,"drawingPoints",picture,"points",Math.min(2,mood+words+picture),
-                "notePoints",notePoints,"communityPoints",communityPoints,"chatPoints",chatPoints,"hasChat",chatActivity.contains(d),
+                "notePoints",notePoints,"postPoints",postPoints,"commentPoints",commentPoints,
+                "communityPoints",postPoints+commentPoints,"chatPoints",chatPoints,"hasChat",chatActivity.contains(d),
                 "noteAnalysisState",noteStates.getOrDefault(d,"NO_RECORD"),"drawingAnalysisState",drawingStates.getOrDefault(d,"NO_RECORD")));}
         return days;
     }
