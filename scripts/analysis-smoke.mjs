@@ -37,7 +37,7 @@ try{
  const operator=new Client(),s=new Client(),peer=new Client(),teacher=new Client();
  await operator.login('operator@teumsae.test');await s.login('sample-empty-0@teumsae.test');await peer.login('sample-empty-1@teumsae.test');await teacher.login('sample-teacher@teumsae.test');
  const p='/platform/schools/sample-school/classes/sample-empty/scores';const report=()=>operator.call(p);const target=(await s.call('/auth/me')).id;
- const initial=await report();const date=initial.date,d1='/journal/days/'+date;
+ const initial=await report();assert.equal(initial.threshold,5);const date=initial.date,d1='/journal/days/'+date;
  const day=async()=>(await report()).items.find(r=>r.id===target).days.at(-1);
  assert.equal(await day().then(d=>d.points),0);await teacher.call(p,403);await teacher.call('/support/check-in',403);await operator.call('/platform/schools/demo-school/classes/demo-class/scores',404);
  const c=(await s.call('/privacy/me/consents')).items[0].noticeVersion;
@@ -59,8 +59,10 @@ try{
  const {moodPoints,textPoints,drawingPoints,points}=await day();
  assert.deepEqual({moodPoints,textPoints,drawingPoints,points},{moodPoints:1,textPoints:1,drawingPoints:1,points:2});
  assert.equal((await s.call('/support/check-in')).suggested,false);
- const yesterday=new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);
- await s.call('/journal/days/'+yesterday+'/mood',200,'PUT',{mood:'WORRIED'});
+ const daysAgo=days=>new Date(Date.parse(date+'T00:00:00Z')-days*86400000).toISOString().slice(0,10);
+ for(const ago of [1,2])await s.call('/journal/days/'+daysAgo(ago)+'/mood',200,'PUT',{mood:'WORRIED'});
+ assert.equal((await s.call('/support/check-in')).suggested,false);
+ await s.call('/journal/days/'+daysAgo(3)+'/mood',200,'PUT',{mood:'WORRIED'});
  assert.equal((await s.call('/support/check-in')).suggested,true);
  await s.call(d1+'/analysis-corrections',200,'PUT',{source:'DRAWING',sourceVersion:drawing.version});assert.equal((await day()).drawingPoints,0);
  await s.call('/privacy/me/consents/COMMUNITY_TEXT_ANALYSIS',200,'DELETE');assert.equal((await day()).textPoints,1);

@@ -15,7 +15,7 @@ class Support {
     Support(Api a,Limits l,@Value("${app.drawing-scoring:false}") boolean ds){this.a=a;limits=l;drawingScoring=ds;}
     @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' order by m.name",u.school(),u.cls()).stream().filter(r->canSelectRecipient(u,s(r,"id"))).map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
     private boolean canSelectRecipient(Member student,String teacher){return a.presentationMode()||!a.syntheticClassroom(student)||DemoSampleData.TEACHER.equals(teacher);}
-    static final int OFFER_THRESHOLD=3;
+    static final int OFFER_THRESHOLD=5;
     @GetMapping("/support/check-in") @Transactional(readOnly=true) Object checkIn(){
         var u=a.user("STUDENT");var days=breakdown(u.id(),a.today());return m("suggested",days.stream().mapToInt(day->n(day,"points")).sum()>=OFFER_THRESHOLD);
     }

@@ -206,9 +206,13 @@ function DrawingPad({path,drawing,onSaved,saveRef}:{path:string;drawing:Drawing|
   return new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));
  }
  useImperativeHandle(saveRef,()=>async()=>{
-  const needsAnalysis=drawing&&(drawing.analysisState==='DISABLED'||drawing.analysisState==='UNAVAILABLE');
-  if(!ready||(draftVersion.current===savedDraft.current&&!needsAnalysis))return;
   const captured=draftVersion.current;
+  if(captured===savedDraft.current){
+   if(!drawing||drawing.analysisState==='PENDING')return;
+   const result=await api<{analysisState:AnalysisState}>(path+'/analysis-retry','POST',{source:'DRAWING',expectedVersion:version.current});
+   onSaved({...drawing,analysisState:result.analysisState});
+   return;
+  }
   await upload(snapshot());
   savedDraft.current=captured;
  });

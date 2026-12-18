@@ -62,7 +62,8 @@ class Journal {
         if(!a.presentationMode()&&kind.equals("NOTE")&&SafetyAi.classify(s(record,"body"))!=null)throw bad("이 기록은 분석 점수와 별도로 도움 안내를 제공했습니다.");
         String purpose=kind.equals("DRAWING")?"DRAWING_IMAGE_ANALYSIS":"PRIVATE_NOTE_ANALYSIS";
         if(!a.consent(u.id(),purpose))throw error(403,"CONSENT_REQUIRED","개인정보 설정에서 이 기록의 분석에 동의해 주세요.");
-        if(same(record,"analysis_state","PENDING")||same(record,"analysis_state","READY"))return m("analysisState",record.get("analysis_state"));
+        boolean repeatDrawing=kind.equals("DRAWING")&&a.presentationMode();
+        if(same(record,"analysis_state","PENDING")||(!repeatDrawing&&same(record,"analysis_state","READY")))return m("analysisState",record.get("analysis_state"));
         limits.take("analysis-retry:"+u.id(),24,3600);
         if(a.db.update("update journal set analysis_state='PENDING',signal=false where member_id=? and day=? and kind=? and version=? and not deleted",u.id(),day,kind,v)==0)throw conflict();
         return m("analysisState","PENDING");
