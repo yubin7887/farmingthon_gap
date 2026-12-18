@@ -1,22 +1,23 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeftRight,BookOpen,ChevronDown,Compass,LogOut,MessageCircle,Settings,ShieldCheck} from 'lucide-react';
-import {Link,Navigate,Route,Routes,useLocation} from 'react-router-dom';
+import {Link,Navigate,Route,Routes,useLocation,useNavigate} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
 import {api,clearSession,type Me,useAction} from './api';
 import {Community,PostDetail} from './community';
 import {Journal} from './journal';
-import {ChatPage} from './chat';
+import {ChatWidget} from './chat';
 import {SettingsPage,SupportPage} from './student';
 import {Feedback,Heading,Logo,Panel} from './ui';
-import bird from './assets/teumsae-bird.svg';
 
 export function StudentShell({me}:{me:Me}) {
- const query=useQueryClient(),location=useLocation(),a=useAction();
- const [open,setOpen]=useState(false);
+ const query=useQueryClient(),location=useLocation(),navigate=useNavigate(),a=useAction();
+ const [open,setOpen]=useState(false),[chatOpen,setChatOpen]=useState(false);
  const profile=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
  const inJournal=location.pathname==='/journal';
- const inChat=location.pathname==='/chat';
  useEffect(()=>setOpen(false),[location.key]);
+ useEffect(()=>{
+  if(/^\/chat\/?$/.test(location.pathname)){setChatOpen(true);navigate('/',{replace:true});}
+ },[location.pathname,navigate]);
  useEffect(()=>{
   if(!open)return;
   const outside=(e:PointerEvent)=>{if(!profile.current?.contains(e.target as Node))setOpen(false);};
@@ -49,13 +50,13 @@ export function StudentShell({me}:{me:Me}) {
   <main id="main" className="content student-content">
    <Routes>
     <Route index element={<Community/>}/><Route path="posts/:id" element={<PostDetail/>}/>
-    <Route path="journal" element={<Journal/>}/><Route path="chat" element={<ChatPage/>}/>
+    <Route path="journal" element={<Journal/>}/><Route path="chat" element={<Community/>}/>
     <Route path="settings" element={<SettingsPage/>}/><Route path="guide" element={<StudentGuide/>}/>
     <Route path="support" element={<SupportPage/>}/><Route path="*" element={<Navigate to="/" replace/>}/>
    </Routes>
    <footer className="footer student-footer"><span>© 틈새 · 학교 익명 커뮤니티와 개인 기록장</span></footer>
   </main>
-  {!inChat&&<Link to="/chat" className="bird-launcher" aria-label="틈새와 틈새대화"><img src={bird} alt="" width="48" height="48"/><span className="bird-tooltip" aria-hidden="true">틈새와 틈새대화</span></Link>}
+  <ChatWidget open={chatOpen} onOpenChange={setChatOpen}/>
  </div>;
 }
 

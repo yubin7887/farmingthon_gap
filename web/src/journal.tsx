@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState,type PointerEvent} from 'react';
-import {ArrowRight,CalendarDays,ChevronLeft,ChevronRight,Eraser,PenTool,Undo2,Trash2} from 'lucide-react';
+import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
+import {ArrowRight,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,Eraser,PenTool,Undo2,Trash2} from 'lucide-react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
 import {api,ask,kst,moods,type List,type Mood,type Safety} from './api';
@@ -9,45 +9,65 @@ import {SaveIndicator,useAutosave} from './autosave';
 type TextEntry={version:number;text:string};
 type Drawing={version:number};
 type Day={date:string;mood:Mood|null;drawing:Drawing|null;note:TextEntry|null;summary:TextEntry|null};
-type Month={days:{date:string;mood:Mood|null;entryCount:number;activityCount:number}[];moodCounts:Record<Mood,number>;moodDays:number};
+type Month={days:{date:string;mood:Mood|null;entryCount:number;activityCount:number}[]};
 
 export function Journal(){
- const today=kst(),[params]=useSearchParams();
- const initial=params.get('date')??'';
- const hasDate=/^\d{4}-\d{2}-\d{2}$/.test(initial)&&initial<=today&&Number.isFinite(Date.parse(initial))&&new Date(initial).toISOString().slice(0,10)===initial;
- const [month,setMonth]=useState((hasDate?initial:today).slice(0,7)),[selected,setSelected]=useState(hasDate?initial:today);
- const [expanded,expand]=useState(hasDate),[safe,setSafe]=useState<Safety|null>(null);
- const record=useRef<HTMLDivElement>(null);
- const q=ask<Month>(`/journal/month?month=${month}`),day=ask<Day>(`/journal/days/${selected}`);
+ const today=kst(),[params,setParams]=useSearchParams(),requested=params.get('date')??'';
+ const selected=/^\d{4}-\d{2}-\d{2}$/.test(requested)&&requested<=today&&Number.isFinite(Date.parse(requested))&&new Date(requested).toISOString().slice(0,10)===requested?requested:null;
+ const [month,setMonth]=useState((selected??today).slice(0,7)),[safe,setSafe]=useState<Safety|null>(null);
+ const calendar=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
+ const previous=useRef<DOMRect|null>(null),motion=useRef<Animation|null>(null),focusDate=useRef<string|null>(null);
+ const q=ask<Month>(selected?undefined:'/journal/month?month='+month);
+ const day=ask<Day>(selected?'/journal/days/'+selected:undefined);
  const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),count=new Date(Date.UTC(y,m,0)).getUTCDate();
  function move(amount:number){setMonth(new Date(Date.UTC(y,m-1+amount,1)).toISOString().slice(0,7));}
- function select(date:string){
-  setSelected(date);expand(true);setSafe(null);
-  if(window.matchMedia('(max-width: 760px)').matches){
-   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-   record.current?.focus({preventScroll:true});
-   record.current?.scrollIntoView({block:'start',behavior:reduced?'auto':'smooth'});
-  }
+ function changeDate(date:string|null){
+  const surface=calendar.current;
+  if(surface&&surface.getBoundingClientRect().top<75)window.scrollTo({top:0,behavior:'instant'});
+  previous.current=surface?.getBoundingClientRect()??null;
+  focusDate.current=date?null:selected;
+  if(!date&&selected)setMonth(selected.slice(0,7));
+  setSafe(null);
+  const next=new URLSearchParams(params);
+  if(date)next.set('date',date);else next.delete('date');
+  setParams(next,{replace:true,preventScrollReset:true});
  }
+ useLayoutEffect(()=>{
+  const first=previous.current,node=calendar.current;previous.current=null;
+  if(!first||!node)return;
+  motion.current?.cancel();
+  const last=node.getBoundingClientRect();
+  if(last.width&&last.height&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof node.animate==='function'){
+   const sx=first.width/last.width,sy=first.height/last.height;
+   const radius=(selected?24:Math.min(first.height/2,28));
+   motion.current=node.animate([
+    {transform:'translate('+(first.left-last.left)+'px,'+(first.top-last.top)+'px) scale('+sx+','+sy+')',borderRadius:radius/sx+'px / '+radius/sy+'px',backgroundColor:selected?'#fff':'#382b53'},
+    {transform:'none',borderRadius:getComputedStyle(node).borderRadius,backgroundColor:getComputedStyle(node).backgroundColor},
+   ],{duration:360,easing:'cubic-bezier(.22,.8,.22,1)'});
+  }
+  if(selected)toggle.current?.focus({preventScroll:true});
+ },[selected]);
+ useEffect(()=>()=>motion.current?.cancel(),[]);
+ useEffect(()=>{
+  if(selected||!focusDate.current||q.isPending)return;
+  const target=calendar.current?.querySelector<HTMLButtonElement>('button[data-date="'+focusDate.current+'"]');
+  (target??calendar.current)?.focus({preventScroll:true});focusDate.current=null;
+ },[selected,q.isPending]);
  return <>
-  <Heading kicker="MY JOURNAL" title="개인 기록장" description="날짜별 기분과 그림, 커뮤니티 활동을 한곳에 모아 봐요."/>
-  {safe&&<SafetyBox value={safe}/>}
-  <div className={'journal-grid record-layout'+(expanded?' record-expanded':'')}>
-   <div className="stack journal-overview">
-    <Panel title="마음 달력" icon={<CalendarDays size={19}/>}>
+  <Heading kicker="MY JOURNAL" title="개인 기록장" description={selected?undefined:'달력에서 날짜를 골라 하루를 기록해 보세요.'}/>
+  {safe&&selected&&<SafetyBox value={safe}/>}
+  <div className={'journal-workspace'+(selected?' has-day':'')}>
+   <div className="journal-calendar" id="journal-calendar" ref={calendar} tabIndex={-1}>
+    {selected?<button type="button" className="calendar-island" ref={toggle} onClick={()=>changeDate(null)} aria-label="마음 달력 열기" aria-expanded={false}><CalendarDays size={24}/><ChevronDown size={15}/></button>:<div className="calendar-sheet">
+     <h2><CalendarDays size={20}/> 마음 달력</h2>
      <div className="cal-head"><button className="icon-button" aria-label="이전 달" onClick={()=>move(-1)}><ChevronLeft/></button><strong>{y}년 {m}월</strong><button className="icon-button" aria-label="다음 달" disabled={month>=today.slice(0,7)} onClick={()=>move(1)}><ChevronRight/></button></div>
      <Load query={q}><div className="calendar">{'일 월 화 수 목 금 토'.split(' ').map(x=><small key={x}>{x}</small>)}{Array.from({length:first},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:count},(_,i)=>{
-      const date=`${month}-${String(i+1).padStart(2,'0')}`,item=q.data?.days.find(x=>x.date===date),mood=moods.find(x=>x[0]===item?.mood);
-      return <button key={date} aria-label={`${date}${mood?' · '+mood[1]:''} · 활동 ${item?.activityCount??0}건`} aria-pressed={selected===date} aria-current={date===today?'date':undefined} disabled={date>today} className={selected===date?'selected':''} onClick={()=>select(date)}><span>{i+1}</span><span aria-hidden="true" className="calendar-marker">{mood?.[2]??(item?.entryCount?'·':'')}{item?.activityCount?` ${item.activityCount}`:''}</span></button>;
+      const date=month+'-'+String(i+1).padStart(2,'0'),item=q.data?.days.find(x=>x.date===date),mood=moods.find(x=>x[0]===item?.mood);
+      return <button key={date} data-date={date} aria-label={date+(mood?' · '+mood[1]:'')+' · 활동 '+(item?.activityCount??0)+'건'} aria-current={date===today?'date':undefined} disabled={date>today} onClick={()=>changeDate(date)}><span>{i+1}</span><span aria-hidden="true" className="calendar-marker">{mood?.[2]??(item?.entryCount?'·':'')}{item?.activityCount?' '+item.activityCount:''}</span></button>;
      })}</div></Load>
-    </Panel>
-    <Panel title="이번 달 마음 분포" caption={`기분을 기록한 ${q.data?.moodDays??0}일 기준`}>
-     <div className="bars">{moods.map(([key,label,emoji,color])=>{const n=q.data?.moodCounts[key]??0,p=q.data?.moodDays?Math.round(n/q.data.moodDays*100):0;return <div key={key}><span>{emoji} {label}</span><i><b style={{width:p+'%',background:color}}/></i><strong>{p}%</strong></div>;})}</div>
-    </Panel>
+    </div>}
    </div>
-   <div className="record-detail" ref={record} tabIndex={-1} aria-label="선택한 날짜의 기록">
-    <Load query={day}>{day.data&&<DayEditor key={selected} data={day.data} onSafety={setSafe}/>}</Load>
-   </div>
+   {selected&&(day.data?<DayEditor key={selected} data={day.data} onSafety={setSafe}/>:<div className="journal-mood journal-load"><Load query={day}>{null}</Load></div>)}
   </div>
  </>;
 }
@@ -68,16 +88,21 @@ function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
   patch({mood:next});
  });
  function updateMood(next:Mood|null){setMood(next);moodSave.queue(next);}
- return <Panel title={`${data.date} 기록`} caption="기분과 그림, 학교에서 나눈 이야기를 모아 봐요." className="record-panel">
-  <div className="record-block"><h3>이날의 기분</h3><MoodPicker value={mood} onChange={updateMood}/>
+ return <>
+  <Panel title="이날의 기분" caption={data.date} className="journal-mood">
+   <MoodPicker value={mood} onChange={updateMood}/>
    {mood&&<button className="link-button" onClick={()=>updateMood(null)}>기분 기록 지우기</button>}
    <SaveIndicator {...moodSave}/>
+  </Panel>
+  <div className="journal-day-content">
+   <div className="journal-day-columns">
+    <Panel title="커뮤니티 활동" className="journal-activity"><Activity date={data.date} path={path}/></Panel>
+    <Panel title="드로잉" className="journal-drawing"><DrawingPad path={path} drawing={data.drawing} onSaved={drawing=>patch({drawing})}/></Panel>
+   </div>
+   <Panel title="일지" className="journal-note"><TextEditor path={path+'/note'} entry={data.note} label="이날의 일지" onSaved={note=>patch({note})} onSafety={onSafety}/></Panel>
+   {data.summary&&<Panel title="대화 요약" className="journal-note"><TextEditor path={path+'/summary'} entry={data.summary} label="대화 요약" onSaved={summary=>patch({summary})} onSafety={onSafety}/></Panel>}
   </div>
-  <div className="record-block"><h3>드로잉</h3><DrawingPad path={path} drawing={data.drawing} onSaved={drawing=>patch({drawing})}/></div>
-  <div className="record-block"><h3>커뮤니티 활동</h3><Activity date={data.date} path={path}/></div>
-  <div className="record-block"><h3>일지</h3><TextEditor path={path+'/note'} entry={data.note} label="이날의 일지" onSaved={note=>patch({note})} onSafety={onSafety}/></div>
-  {data.summary&&<div className="record-block"><h3>대화 요약</h3><TextEditor path={path+'/summary'} entry={data.summary} label="대화 요약" onSaved={summary=>patch({summary})} onSafety={onSafety}/></div>}
- </Panel>;
+ </>;
 }
 
 function TextEditor({path,entry,label,onSaved,onSafety}:{path:string;entry:TextEntry|null;label:string;onSaved:(entry:TextEntry|null)=>void;onSafety:(s:Safety)=>void}){

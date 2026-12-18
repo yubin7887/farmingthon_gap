@@ -22,30 +22,53 @@
 .banner-copy{padding:22px clamp(18px,4.7vw,62px);max-width:72%}
 .banner-copy .eyebrow{display:inline-block;margin-bottom:10px;color:#574081;font-size:clamp(9px,1.2vw,12px)}
 .banner-copy h1{font-size:clamp(27px,4.3vw,52px);line-height:1.13}
-.bird-launcher{position:fixed;bottom:calc(clamp(16px,3.2vw,34px) + env(safe-area-inset-bottom));right:calc(clamp(16px,3.2vw,36px) + env(safe-area-inset-right));z-index:4;display:grid;place-items:center;width:65px;height:65px;border:1px solid #d8c8fb;border-radius:50%;background:linear-gradient(145deg,#fff 10%,#e5d7ff 100%);box-shadow:0 6px 24px #523d8731;transition:transform .2s ease,box-shadow .2s ease}
-.bird-launcher:hover,.bird-launcher:focus-visible{transform:translateY(-3px);box-shadow:0 10px 25px #523d8740;text-decoration:none}
+.banner-journal{margin-top:15px;border-color:#d9c9f2;color:#4e3780;background:#fdfbff}
+.banner-journal>svg:last-child{margin-left:2px}
+.student-app{--chat-gap:clamp(16px,3.2vw,34px);--chat-right:calc(var(--chat-gap) + env(safe-area-inset-right));--chat-bottom:calc(var(--chat-gap) + env(safe-area-inset-bottom));--chat-launcher-size:65px}
+.bird-launcher{position:fixed;bottom:var(--chat-bottom);right:var(--chat-right);z-index:8;display:grid;place-items:center;width:var(--chat-launcher-size);height:var(--chat-launcher-size);padding:0;border:1px solid #d8c8fb;border-radius:50%;background:linear-gradient(145deg,#fff 10%,#e5d7ff 100%);box-shadow:0 6px 24px #523d8731;transition:transform .2s ease,box-shadow .2s ease}
+.bird-launcher:hover,.bird-launcher:focus-visible{transform:translateY(-3px);box-shadow:0 10px 25px #523d8740}
 .bird-tooltip{position:absolute;right:calc(100% + 10px);padding:7px 10px;border-radius:9px;background:#403057;color:#fff;font-size:12px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s ease}
 .bird-launcher:hover .bird-tooltip,.bird-launcher:focus-visible .bird-tooltip{opacity:1}
-.bird-chat{max-width:820px;margin-inline:auto}
-.bird-chat .chat-messages{min-height:190px;overflow-wrap:anywhere}
+.bird-chat{position:fixed;inset:auto var(--chat-right) calc(var(--chat-bottom) + var(--chat-launcher-size) + 10px) auto;z-index:8;display:flex;flex-direction:column;width:min(400px,calc(100% - var(--chat-right) - 12px - env(safe-area-inset-left)));max-height:min(650px,calc(100dvh - var(--chat-bottom) - var(--chat-launcher-size) - 22px - env(safe-area-inset-top)));border:1px solid #e4d8f6;border-radius:22px;background:#fff;box-shadow:0 12px 40px #38245c33;overflow:hidden;transform-origin:bottom right}
+.bird-chat[hidden]{display:none}
+.bird-chat-header{display:flex;align-items:center;gap:9px;flex-shrink:0;padding:10px 12px;background:#f1e9ff;border-bottom:1px solid #e4d8f6}
+.bird-chat-header h2{font-size:17px;line-height:1.2}
+.bird-chat-header small{color:#67567d;font-size:11px}
+.bird-chat-header button{margin-left:auto}
+.bird-chat-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px 13px 13px}
+.bird-chat .chat-messages{min-height:120px;max-height:clamp(120px,38dvh,300px);overflow-wrap:anywhere;overscroll-behavior:contain}
 .bird-chat .greeting{background:#f0e9fe}
+.bird-chat form{gap:8px}
+.bird-chat .chat-footer{margin-top:10px}
+.bird-chat .button{min-height:34px;padding-block:6px}
 
-.record-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr);transition:grid-template-columns .35s cubic-bezier(.2,.7,.24,1)}
-.record-layout.record-expanded{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
-.record-layout>*{min-width:0}
-.record-detail{scroll-margin-top:85px}
-.record-detail:focus{outline:none}
-.journal-overview .calendar button{min-height:43px;grid-template-rows:auto 1em}
+.journal-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:17px;align-items:start}
+.journal-workspace.has-day{grid-template-columns:auto minmax(0,1fr)}
+.journal-calendar{z-index:1;grid-row:1;grid-column:1;justify-self:center;width:min(100%,720px);background:#fff;border:1px solid #e7e0f2;border-radius:24px;box-shadow:0 6px 22px #4c357609;transform-origin:top left;isolation:isolate}
+.has-day .journal-calendar{width:82px;height:54px;justify-self:start;color:#fff;background:#382b53;border-color:#594574;border-radius:28px;box-shadow:0 4px 14px #382b5330}
+.calendar-sheet{padding:clamp(14px,3.3vw,30px)}
+.calendar-sheet h2{display:flex;gap:8px;align-items:center}
+.calendar-sheet h2 svg,.calendar-sheet .cal-head .icon-button{color:var(--accent-dark)}
+.calendar-sheet .cal-head{margin:12px 0 6px}
+.calendar-sheet .calendar{gap:clamp(3px,1vw,8px)}
+.calendar-sheet .calendar button{min-height:clamp(42px,6vw,60px);grid-template-rows:auto 1em;align-content:center;font-size:14px}
+.calendar-sheet .calendar button[aria-current=date]{background:#f0e8ff;border-color:#d5c3f5;color:#533ba9;font-weight:800}
+.calendar-sheet .calendar button:hover:not(:disabled){background:#e9ddff}
 .calendar-marker{line-height:1;font-size:11px}
-.record-block{border-top:1px solid var(--line);padding-block:16px;min-width:0}
-.record-block:last-child{padding-bottom:0}
-.record-block h3{margin-bottom:10px}
-.record-block canvas{margin-bottom:0}
-.record-block .moods{grid-template-columns:repeat(auto-fit,minmax(63px,1fr));margin-top:0}
-.record-block .autosave-status{color:var(--muted);font-size:12px;margin-top:6px}
-.record-block .autosave-status:empty{margin:0}
-.record-block .autosave-status:not(p){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.activity-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr));gap:8px}
+.calendar-island{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:100%;padding:0;border:0;border-radius:inherit;color:inherit;background:transparent;transition:background .2s ease}
+.calendar-island:hover{background:#ffffff1a}
+.journal-mood{grid-row:1;grid-column:2;min-width:0}
+.journal-mood .panel-head{margin-bottom:10px}
+.journal-mood .moods{max-width:500px;margin:4px 0 6px}
+.journal-load{padding:8px}
+.journal-day-content{grid-column:1/-1;display:grid;min-width:0;gap:17px}
+.journal-day-columns{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:start;gap:17px}
+.journal-day-columns>.panel{min-width:0}
+.journal-drawing canvas{margin-bottom:0}
+.journal-workspace .autosave-status{color:var(--muted);font-size:12px;margin-top:6px}
+.journal-workspace .autosave-status:empty{margin:0}
+.journal-workspace .autosave-status:not(p){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.activity-groups{display:grid;gap:8px}
 .activity-group{min-width:0;padding:10px;border:1px solid #eee9f7;border-radius:10px;background:#fcfbff}
 .activity-group h4{margin:0;font-size:13px}
 .activity-group .empty{padding:7px 0 0;text-align:left;font-size:12px}
@@ -53,17 +76,19 @@
 .activity-link+.activity-link{border-top:1px solid var(--line);margin-top:5px}
 
 @keyframes student-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes chat-unfold{from{opacity:0;transform:translateY(9px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes island-glyph{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){
- .service-banner,.record-layout,.bird-chat,.profile-links:not([hidden]){animation:student-enter .2s ease-out both}
+ .service-banner,.journal-mood,.journal-day-content,.profile-links:not([hidden]){animation:student-enter .24s ease-out both}
+ .bird-chat:not([hidden]){animation:chat-unfold .22s ease-out both}
+ .calendar-island svg{animation:island-glyph .17s .13s ease-out both}
 }
 
 @media(max-width:760px){
- .record-layout,.record-layout.record-expanded{grid-template-columns:minmax(0,1fr);gap:16px}
- .student-content .community-grid{grid-template-columns:minmax(0,1fr)}
+ .journal-day-columns{grid-template-columns:minmax(0,1fr)}
  .student-topbar{min-height:61px}
  .student-header-inner{gap:11px}
  .student-school{padding-left:10px}
- .record-detail{scroll-margin-top:75px}
 }
 @media(max-width:510px){
  .student-school{display:none}
@@ -74,7 +99,12 @@
  .service-banner{border-radius:15px}
  .service-banner>img{object-position:76% 50%}
  .service-banner::before{background:linear-gradient(90deg,#eee5ff 5%,#eee5ffde 44%,#eee5ff00 88%)}
- .banner-copy{max-width:83%}
- .bird-launcher{width:55px;height:55px}
+ .banner-copy{max-width:90%}
+ .student-app{--chat-launcher-size:55px}
  .bird-launcher img{width:40px;height:40px}
+ .journal-workspace{gap:9px}
+ .has-day .journal-calendar{width:50px;height:48px;border-radius:24px}
+ .calendar-island svg:last-child{display:none}
+ .journal-mood{padding-inline:8px}
+ .journal-mood .mood b{font-size:clamp(8px,2.4vw,10px);word-break:keep-all}
 }
