@@ -54,7 +54,8 @@ class SafetyAi {
     }
     record Analysis(String state,boolean signal){}
     Analysis text(String source,String text){
-        var r=call("text-analysis",m("requestId",id(),"source",source,"text",text),null);
+        if(a.externalAnalysis&&!conversationEnabled())return new Analysis("UNAVAILABLE",false);
+        var r=call(a.externalAnalysis?"provider-text-analysis":"text-analysis",m("requestId",id(),"source",source,"text",text),null);
         if(r==null || !(r.get("modelVersion") instanceof String version) || version.isBlank() || !Set.of("SELF","OTHER","QUOTED","UNCLEAR").contains(Objects.toString(r.get("speaker"),"")) || !Set.of("NOW","PAST","UNCLEAR").contains(Objects.toString(r.get("time"),"")) || !Set.of("DISTRESS","SELF_HARM","NONE","UNCERTAIN").contains(Objects.toString(r.get("cue"),"")))return new Analysis("UNAVAILABLE",false);
         return new Analysis("READY","SELF".equals(r.get("speaker"))&&"NOW".equals(r.get("time"))&&Set.of("DISTRESS","SELF_HARM").contains(r.get("cue")));
     }
@@ -70,16 +71,18 @@ class SafetyAi {
         return m("state","READY","emotion",label,"score",n.doubleValue(),"modelVersion",version);
     }
     Analysis drawing(byte[] image){
+        if(a.externalAnalysis&&!conversationEnabled())return new Analysis("UNAVAILABLE",false);
         var r=call("drawing-analysis",null,image);if(r==null || !(r.get("modelVersion") instanceof String v)||v.isBlank()||!(r.get("policyVersion") instanceof String p)||p.isBlank())return new Analysis("UNAVAILABLE",false);
         return switch(Objects.toString(r.get("classification"),"")){case "DISTRESS_SCENE"->new Analysis("READY",true);case "NO_CUE","UNCERTAIN"->new Analysis("READY",false);default->new Analysis("UNAVAILABLE",false);};
     }
     @SuppressWarnings("unchecked") private Map<String,Object> call(String path,Map<String,Object> payload,byte[] png){
         if(url.isBlank()||secret.length()<32)return null;
-        try{var req=HttpRequest.newBuilder(URI.create(url+"/internal/v1/"+path)).timeout(Duration.ofSeconds(5)).header("Authorization","Bearer "+secret);
+        var timeout=Duration.ofSeconds(path.equals("conversation")||path.equals("provider-text-analysis")||(png!=null&&a.externalAnalysis)?20:5);
+        try{var req=HttpRequest.newBuilder(URI.create(url+"/internal/v1/"+path)).timeout(timeout).header("Authorization","Bearer "+secret);
             if(payload==null&&png==null)req.GET();
             else if(png==null)req.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(payload)));
-            else req.header("Content-Type","image/png").header("X-Request-ID",id()).POST(HttpRequest.BodyPublishers.ofByteArray(png));
-            var res=BoundedHttp.send(http,req.build(),16000,Duration.ofSeconds(5));return res.statusCode()==200?mapper.readValue(res.body(),Map.class):null;
+            else req.header("Content-Type","image/png").header("X-Request-ID",id()).header("X-Analysis-Provider",a.externalAnalysis?"external":"local").POST(HttpRequest.BodyPublishers.ofByteArray(png));
+            var res=BoundedHttp.send(http,req.build(),16000,timeout);return res.statusCode()==200?mapper.readValue(res.body(),Map.class):null;
         }catch(InterruptedException e){Thread.currentThread().interrupt();return null;}catch(Exception e){return null;}
     }
 }

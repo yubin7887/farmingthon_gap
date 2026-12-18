@@ -5,13 +5,14 @@ import {useQueryClient} from '@tanstack/react-query';
 import {api,clearSession,type Me,useAction} from './api';
 import {Community,PostDetail} from './community';
 import {Journal} from './journal';
+import {ChatWidget} from './chat';
 import {SettingsPage} from './student';
 import {CheckInOffer} from './analysis-status';
 import {Feedback,Logo} from './ui';
 
 export function StudentShell({me}:{me:Me}) {
  const query=useQueryClient(),location=useLocation(),a=useAction();
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(false),[chatOpen,setChatOpen]=useState(false);
  const profile=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
  const inJournal=location.pathname==='/journal';
  useEffect(()=>setOpen(false),[location.key]);
@@ -49,6 +50,7 @@ export function StudentShell({me}:{me:Me}) {
    <StudentRoutes/>
    <footer className="footer student-footer"><span>© 틈새 · 학교 익명 커뮤니티와 개인 기록장</span></footer>
   </main>
+  <ChatWidget open={chatOpen} onOpenChange={setChatOpen}/>
  </div>;
 }
 

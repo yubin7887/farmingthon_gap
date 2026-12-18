@@ -163,11 +163,7 @@ function DrawingPad({path,drawing,onSaved}:{path:string;drawing:Drawing|null;onS
  const original=useRef(drawing?.version??0),version=useRef(original.current);
  const [color,setColor]=useState('#7059cf'),[size,setSize]=useState(7),[eraser,setEraser]=useState(false),[undo,setUndo]=useState(0);
  const [ready,setReady]=useState(!original.current),[loadError,setLoadError]=useState(''),[attempt,setAttempt]=useState(0);
- const save=useAutosave(async(snapshot:Promise<Blob|null>|null)=>{
-  if(!snapshot){
-   if(version.current)await api(path+'/drawing','DELETE',{expectedVersion:version.current});
-   version.current=0;onSaved(null);return;
-  }
+ const save=useAutosave(async(snapshot:Promise<Blob|null>)=>{
   const png=await snapshot;if(!png)throw new Error('그림을 저장하지 못했어요. 실행 취소 후 다시 그려 보세요.');
   const form=new FormData();form.append('file',png,'drawing.png');form.append('expectedVersion',String(version.current));
   const result=await api<Drawing>(path+'/drawing','PUT',form);version.current=result.version;onSaved(result);
@@ -190,20 +186,21 @@ function DrawingPad({path,drawing,onSaved}:{path:string;drawing:Drawing|null;onS
  function remember(){const c=ref.current!;history.current=[...history.current.slice(-7),ctx().getImageData(0,0,c.width,c.height)];setUndo(history.current.length);}
  function point(e:PointerEvent<HTMLCanvasElement>){const c=e.currentTarget,r=c.getBoundingClientRect();return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height];}
  function stroke(x:number[],y:number[]){const g=ctx();g.strokeStyle=eraser?'#fff':color;g.lineWidth=size;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(x[0],x[1]);g.lineTo(y[0]+.01,y[1]);g.stroke();}
- function finish(e:PointerEvent<HTMLCanvasElement>){if(pointer.current!==e.pointerId)return;pointer.current=null;commit();}
+ function finish(e:PointerEvent<HTMLCanvasElement>){if(pointer.current!==e.pointerId)return;pointer.current=null;}
  return <>
   <div className="canvas-tools">
    <button className={'button small '+(!eraser?'selected':'')} onClick={()=>setEraser(false)} aria-pressed={!eraser}><PenTool size={16}/> 펜</button>
    <label>색 <input type="color" value={color} onChange={e=>{setColor(e.target.value);setEraser(false);}}/></label>
    <label>굵기 <input type="range" min="2" max="30" value={size} onChange={e=>setSize(+e.target.value)}/></label>
    <button className={'button small '+(eraser?'selected':'')} onClick={()=>setEraser(true)} aria-pressed={eraser}><Eraser size={16}/> 지우개</button>
-   <button className="button small" disabled={!undo} onClick={()=>{const frame=history.current.pop();if(frame){ctx().putImageData(frame,0,0);commit();}setUndo(history.current.length);}}><Undo2 size={16}/> 실행 취소</button>
-   <button className="button small" disabled={!ready} onClick={()=>{remember();clear();save.queue(null);}}><Trash2 size={16}/> 전체 지우기</button>
+   <button className="button small" disabled={!undo} onClick={()=>{const frame=history.current.pop();if(frame)ctx().putImageData(frame,0,0);setUndo(history.current.length);}}><Undo2 size={16}/> 실행 취소</button>
+   <button className="button small" disabled={!ready} onClick={()=>{remember();clear();}}><Trash2 size={16}/> 전체 지우기</button>
   </div>
   <canvas ref={ref} width={720} height={420} aria-label="그림 그리기 영역"
    onPointerDown={e=>{if(!ready||e.button!==0||pointer.current!==null)return;e.currentTarget.setPointerCapture(e.pointerId);remember();pointer.current=e.pointerId;last.current=point(e);stroke(last.current,last.current);}}
    onPointerMove={e=>{if(pointer.current!==e.pointerId)return;const p=point(e);stroke(last.current,p);last.current=p;}}
    onLostPointerCapture={finish} onPointerUp={finish} onPointerCancel={finish}/>
+  <div className="actions end"><button type="button" className="button primary" disabled={!ready||save.status.state==='saving'} onClick={commit}>그림 저장</button></div>
   <Feedback message={loadError}/>{loadError&&<button type="button" className="button small" onClick={()=>{setLoadError('');setAttempt(v=>v+1);}}>그림 다시 불러오기</button>}
   <SaveIndicator {...save}/>
  </>;

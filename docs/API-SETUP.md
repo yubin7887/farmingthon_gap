@@ -16,6 +16,28 @@
 
 DataZoom과 Wee 기관 검색은 [DataZoom](https://datazoom.kfsp.or.kr/main.do)·[Wee 기관찾기](https://www.wee.go.kr/center?menuId=MENU002100100000000)를 참고해 학교 담당자가 확인합니다. 현재 프로젝트는 두 사이트에서 자동 수집하지 않으며, 별도 키 등록도 없습니다. 정서·행동특성검사 공개표는 CSV 등록이라 키가 없습니다.
 
+## 그림·문장 분석과 틈새 챗봇에 같은 외부 AI 연결
+
+이 경로는 **학교가 학생 이용과 학생 데이터 처리를 승인한** 멀티모달 Chat Completions 호환 배포에 연결합니다. 제공자는 PNG `image_url` 데이터, JSON 응답 형식과 `max_completion_tokens`를 지원해야 합니다. Gemini AI Studio 성인 평가용 키는 이 경로에 사용하지 않습니다. 학교가 승인한 엔드포인트와 모델을 한 번 설정하면 이후에는 API 키만 교체하면 됩니다.
+
+**FastAPI를 띄울 터미널 또는 배포 Secret에 설정** (아래 `Read-Host -MaskInput`은 PowerShell 7):
+
+```powershell
+$env:AI_TOKEN = Read-Host 'Spring과 공유하는 내부 비밀(32자 이상)' -MaskInput
+$env:CONVERSATION_MODE = 'approved-provider'
+$env:PROVIDER_REVIEWED = '1'
+$env:AI_PROVIDER_CHAT_COMPLETIONS_URL = '<학교 승인 HTTPS 전체 Chat Completions URL>'
+$env:AI_PROVIDER_MODEL = '<해당 배포의 멀티모달 모델 ID>'
+$env:AI_PROVIDER_API_KEY = Read-Host '외부 AI API 키' -MaskInput
+python ai/app.py
+```
+
+**Spring 프로세스**에는 같은 `AI_TOKEN`과 `AI_URL=http://127.0.0.1:8001`(별도 호스트라면 내부 주소), `AI_EXTERNAL_ANALYSIS=true`, `AI_PROVIDER_NOTICE`(공급자·모델·전송 항목·목적·보관·철회 방법이 담긴 승인 고지)를 설정하고 이 브랜치 소스로 빌드한 서버를 실행합니다. 외부 API 키는 Spring이나 웹에 넣지 않습니다. `START-DEMO.cmd`와 기본 데모 실행은 이 연결을 켜지 않습니다.
+
+학생은 **개인정보 설정**에서 그림, 일지, 본인이 작성한 게시글·댓글, 외부 AI 대화 전송에 각각 동의할 수 있습니다. 그림은 **그림 저장** 후, 문장은 기존 저장·게시 절차 후 분석 큐로 들어갑니다. 다른 사람의 글, 조회나 공감 내역은 외부로 보내지 않습니다. 기존 로컬 분석 동의는 외부 전송 동의로 승계되지 않으며, 제공자·모델·처리 조건이 바뀌면 `AI_PROVIDER_NOTICE`도 갱신해 새 동의를 받아야 합니다.
+
+외부 AI는 문장과 그림에 대해 관찰된 단서에만 0/1점을 제안합니다. 그림 점수는 그림 속 장면의 점수이지 학생의 위험 점수가 아니며, 운영 집계 반영용 `DRAWING_SCORING`은 기본값 `false`를 유지하세요. 대화 중 안전 안내는 외부 AI 연결이 없어도 동작합니다. 교사 알림은 학생이 교사와 보낼 문장을 직접 정하고 **동의하고 보내기**를 눌렀을 때만 전송됩니다.
+
 ## 틈새와 틈새대화 · Gemini 연결 진단
 
 [Google AI Studio Gemini API 추가 약관(연령 요건)](https://aistudio.google.com/docs/terms#age-requirements)은 만 18세 미만을 대상으로 하거나 접근할 가능성이 있는 앱에 이 API를 사용하는 것을 제한합니다. 틈새의 학생용 대화는 `GEMINI_API_KEY`를 읽거나, 그 키로 학생 대화를 전송하지 않습니다. `START-DEMO.cmd`는 외부 AI 연결을 끕니다.

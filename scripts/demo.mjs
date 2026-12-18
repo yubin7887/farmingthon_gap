@@ -60,7 +60,7 @@ const server=createServer(async (req,res)=>{
 const clean=()=>{java?.kill();server.close();};process.on('SIGINT',clean);process.on('SIGTERM',clean);process.on('exit',()=>java?.kill());
 server.on('error',e=>{console.error('데모 주소를 열 수 없습니다:',e.message);clean();process.exitCode=1;});
 server.listen(webPort,'127.0.0.1',()=>{
- java=spawn('java',['-jar',jar,'--spring.profiles.active=demo','--server.address=127.0.0.1',`--server.port=${backendPort}`,'--app.ai-url='+(withAnalysis?process.env.AI_URL:''),'--app.ai-provider-notice=','--app.drawing-scoring=true','--spring.mail.host=','--DRAWING_S3_BUCKET=','--DEMO_DB=jdbc:h2:mem:teumsae;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=DAY,AT;DB_CLOSE_DELAY=-1'],{stdio:'inherit',windowsHide:true});
+ java=spawn('java',['-jar',jar,'--spring.profiles.active=demo','--server.address=127.0.0.1',`--server.port=${backendPort}`,'--app.ai-url='+(withAnalysis?process.env.AI_URL:''),'--app.ai-provider-notice=','--app.ai-external-analysis=false','--app.drawing-scoring=true','--spring.mail.host=','--DRAWING_S3_BUCKET=','--DEMO_DB=jdbc:h2:mem:teumsae;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=DAY,AT;DB_CLOSE_DELAY=-1'],{stdio:'inherit',windowsHide:true});
  java.on('error',()=>{console.error('Java 21이 PATH에 있는지 확인하세요.');clean();process.exitCode=1;});java.on('exit',code=>{server.close();process.exitCode=code??0;});
  console.log(`브라우저에서 http://127.0.0.1:${webPort} 를 여세요. 서버 시작에는 몇 초 걸립니다.`);
  if(withAnalysis)console.log('내부 분석 서버 연결 모드 · 실제 학생 자료는 입력하지 마세요.');
