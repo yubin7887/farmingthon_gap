@@ -4,9 +4,12 @@ import {api,ApiError,ask,id,useAction} from './api';
 import {Empty,Feedback,Load,Modal} from './ui';
 type Recipients={requesterName:string;consentNoticeVersion:string;availableHours:string;alternative:string;items:{id:string;name:string;availableHours:string}[]};
 export function SupportConsent({onClose,onSent,synthetic=false}:{onClose:()=>void;onSent:()=>void;synthetic?:boolean}){const q=ask<Recipients>('/support/recipients');const [teacher,st]=useState(''),[text,sm]=useState(''),[quick,sq]=useState(false),[confirming,sf]=useState(false),[yes,sy]=useState(false),[sealed,sl]=useState(false);const key=useRef(id());const a=useAction();const r=q.data;
- if(synthetic)return <Modal title="가상 상담 요청" onClose={()=>{if(!a.busy)onClose();}}><Load query={q}>
-  {r?.items.length?<><p>실제 알림 없이 가상 교사 요청함에 예시 요청을 등록해요.</p><button type="button" className="button primary" disabled={a.busy} onClick={()=>a.act(()=>api('/support/requests','POST',{teacherId:r.items[0].id,clientRequestId:key.current}),onSent,['/support/requests'])}>가상 요청 등록</button></>:<Empty>가상 교사가 연결되어 있지 않아요.</Empty>}
+ if(synthetic){
+  const recipient=r?.items.find(item=>item.id===teacher)??r?.items[0];
+  return <Modal title="가상 상담 요청" onClose={()=>{if(!a.busy)onClose();}}><Load query={q}>
+  {recipient&&r?<><p>가상 교사 요청함에 예시 요청을 등록해요.</p>{r.items.length>1&&<label>받는 선생님<select value={recipient.id} disabled={a.busy} onChange={e=>{st(e.target.value);key.current=id();}}>{r.items.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}<button type="button" className="button primary" disabled={a.busy} onClick={()=>a.act(()=>api('/support/requests','POST',{teacherId:recipient.id,clientRequestId:key.current}),onSent,['/support/requests'])}>가상 요청 등록</button></>:<Empty>가상 교사가 연결되어 있지 않아요.</Empty>}
   </Load><Feedback message={a.message}/></Modal>;
+ }
  async function send(){if(!r||!teacher||!text.trim()||!yes||a.busy)return;const request=key.current;sl(true);
   await a.act(async()=>{try{
    if(sealed){try{return await api('/support/requests/by-client-id/'+request);}catch(e){if(!(e instanceof ApiError)||e.status!==404)throw e;}}

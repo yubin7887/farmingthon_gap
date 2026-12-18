@@ -6,7 +6,7 @@ import {Empty,Feedback,Heading,Load,Panel} from './ui';
 type School={id:string;name:string;regionCode:string;scorePreview?:boolean};
 type Class={id:string;name:string;enrollment:number};
 type Day={date:string;moodPoints:number;textPoints:number;drawingPoints:number;points:number};
-type Student={id:string;name:string;total:number;meetsThreshold:boolean;days:Day[]};
+type Student={id:string;name:string;email?:string;total:number;meetsThreshold:boolean;days:Day[]};
 type ScorePage=List<Student>&{date:string;threshold:number;drawingScoring:boolean};
 type Invitation={inviteCode:string;expiresAt:string};
 const schoolsPath='/platform/schools';
@@ -86,17 +86,20 @@ function ClassScores({path,name}:{path:string;name:string}){
  const data=q.data?.pages[0];
  const students=q.data?.pages.flatMap(page=>page.items)??[];
  return <Panel title={name+' 합성 학생 점수 검증'} className="spaced"><Load query={q}>
-  {data&&<p className="muted">{data.date} 기준 최근 7일 · 기준 {data.threshold}점 · 그림 반영 {data.drawingScoring?'켜짐':'꺼짐'}</p>}
+  {data&&<div className="item-line"><p className="muted">{data.date} 기준 최근 7일 · 기준 {data.threshold}점 · 그림 반영 {data.drawingScoring?'켜짐':'꺼짐'}</p><button type="button" className="button small" disabled={q.isFetching} onClick={()=>void q.refetch()}>점수 새로고침</button></div>}
   {students.length===0?<Empty>조회할 학생이 없어요.</Empty>:<div className="table-wrap">
    <table><thead><tr><th scope="col">학생</th><th scope="col">합계</th><th scope="col">기준 충족</th><th scope="col">일별 점수</th></tr></thead>
     <tbody>{students.map(student=><tr key={student.id}>
      <th scope="row">{student.name}</th><td><strong>{student.total}점</strong></td><td>{student.meetsThreshold?'충족':'미충족'}</td>
      <td><details><summary aria-label={student.name+'의 7일 상세 보기'}>7일 상세 보기</summary>
+      {student.email&&<p className="muted">계정 이메일 {student.email}</p>}
       <table aria-label={student.name+'의 7일 점수'}><thead><tr><th>날짜</th><th>기분</th><th>문장</th><th>그림</th><th>합계</th></tr></thead>
        <tbody>{student.days.map(day=><tr key={day.date}>
         <td><time dateTime={day.date}>{day.date}</time></td><td>{day.moodPoints}</td><td>{day.textPoints}</td><td>{day.drawingPoints}</td><td>{day.points}</td>
        </tr>)}</tbody>
+       <tfoot><tr><th scope="row">7일 합계</th><td>{student.days.reduce((total,day)=>total+day.moodPoints,0)}</td><td>{student.days.reduce((total,day)=>total+day.textPoints,0)}</td><td>{student.days.reduce((total,day)=>total+day.drawingPoints,0)}</td><td><strong>{student.total}</strong></td></tr></tfoot>
       </table>
+      <p className="muted">일별 합계에는 하루 최대 2점까지 반영돼요.</p>
      </details></td>
     </tr>)}</tbody>
    </table>

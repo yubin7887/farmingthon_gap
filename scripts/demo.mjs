@@ -89,9 +89,9 @@ server.listen(webPort,'127.0.0.1',()=>{
  }
  const javaEnv={...process.env,AI_TOKEN:ai?.token??'',AI_URL:ai?`http://127.0.0.1:${ai.port}`:''};
  delete javaEnv.AI_PROVIDER_API_KEY;
- java=spawn('java',['-jar',jar,'--spring.profiles.active=demo','--server.address=127.0.0.1',`--server.port=${backendPort}`,'--app.drawing-scoring=true','--spring.mail.host=','--DRAWING_S3_BUCKET=','--DEMO_DB=jdbc:h2:mem:teumsae;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=DAY,AT;DB_CLOSE_DELAY=-1'],{stdio:'inherit',windowsHide:true,env:javaEnv});
+ java=spawn('java',['-jar',jar,'--spring.profiles.active=demo','--server.address=127.0.0.1',`--server.port=${backendPort}`,'--app.presentation-demo=true','--app.drawing-scoring=true','--spring.mail.host=','--DRAWING_S3_BUCKET=','--DEMO_DB=jdbc:h2:mem:teumsae;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=DAY,AT;DB_CLOSE_DELAY=-1'],{stdio:'inherit',windowsHide:true,env:javaEnv});
  java.on('error',()=>{console.error('Java 21이 PATH에 있는지 확인하세요.');clean();process.exitCode=1;});java.on('exit',code=>{stopping=true;aiProcess?.kill();server.close();process.exitCode=code??0;});
  console.log(`브라우저에서 http://127.0.0.1:${webPort} 를 여세요. 서버 시작에는 몇 초 걸립니다.`);
- console.log(ai?'AI 시연 연결 설정됨 · 외부에는 내장 예시만 전송합니다.':'AI 연결 없이 실행 중 · 연결하려면 demo/ai.local.json을 설정하세요.');
+ console.log(ai?'AI 시연 연결 설정됨 · 시연에 입력한 글과 그림을 설정된 AI에 전송합니다.':'AI 연결 없이 실행 중 · 연결하려면 demo/ai.local.json을 설정하세요.');
  console.log('전체 운영자: operator@teumsae.test · 별빛중학교: sample-admin / sample-teacher / sample-student @teumsae.test · 공통 비밀번호: Teumsae-demo!');
 });

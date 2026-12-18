@@ -94,7 +94,7 @@ function StudentRoutes({synthetic}:{synthetic:boolean}){
  return <div className="student-flip-stage"><div className="student-flip-face" ref={face} inert={pending}>
   <Routes location={pending?shown:location}>
    <Route index element={<Community/>}/><Route path="posts/:id" element={<PostDetail/>}/>
-   <Route path="journal" element={<Journal/>}/>
+   <Route path="journal" element={<Journal saveToAnalyze={synthetic}/>}/>
    <Route path="settings" element={<SettingsPage synthetic={synthetic}/>}/>
    <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>

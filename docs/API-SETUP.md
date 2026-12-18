@@ -35,7 +35,7 @@ python ai/app.py
 
 ### 가상학급에서 시연하기
 
-`demo/ai.example.json`을 **`demo/ai.local.json`**으로 복사한 뒤 `url`, `model`, `apiKey`를 채우고 `START-DEMO.cmd`를 실행하세요. Python이 PATH에 있으면 실행기가 AI 서버를 함께 띄우고 서버 간 연결 설정도 자동으로 생성합니다. `sample-student@teumsae.test`로 로그인하면 분석·대화·상담 연결에 동의 화면이 나오지 않습니다. `그림 저장`, 일지 저장, 게시글·댓글 게시, 메시지 전송은 기능을 작동시키지만 외부 AI에는 입력 원본 대신 코드에 내장된 예시 그림과 문장만 전송됩니다. 상담 요청은 `sample-teacher@teumsae.test`의 가상 요청함에 고정 문구로만 등록되며 알림과 이메일은 전송되지 않습니다.
+`demo/ai.example.json`을 **`demo/ai.local.json`**으로 복사한 뒤 `url`, `model`, `apiKey`를 채우고 `START-DEMO.cmd`를 실행하세요. Python이 PATH에 있으면 실행기가 AI 서버를 함께 띄웁니다. 시연 계정에서 채팅으로 보낸 문장, **일지 저장**으로 저장한 일지·그림, 본인이 게시한 글·댓글을 설정한 모델이 처리합니다. 가상의 학생 정보와 예문으로 시연하세요. 가상 상담은 담당 교사의 요청함에 등록됩니다.
 
 ## 1. 안전하게 서버에 넣기
 

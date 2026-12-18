@@ -15,10 +15,10 @@ export function useAnalysisPoll(pending:boolean,refresh:()=>void){
 }
 export function AnalysisStatus({state,url,payload,keys,label}:{state:AnalysisState;url:string;payload:object;keys:string[];label:string}){
  const a=useAction(),me=ask<Me>('/auth/me');
- const synthetic=me.data?.syntheticClassroom;
- return <div className="actions"><small className="muted" role="status">{synthetic?'가상 예시 · ':''}{label}: {stateLabel[state]}</small>
+ if(me.data?.syntheticClassroom)return null;
+ return <div className="actions"><small className="muted" role="status">{label}: {stateLabel[state]}</small>
   {(state==='DISABLED'||state==='UNAVAILABLE')&&<button type="button" className="button small" disabled={a.busy} onClick={()=>a.act(()=>api(url,'POST',payload),undefined,[...keys,checkInPath])}>{state==='DISABLED'?'분석 요청':'분석 다시 시도'}</button>}
-  {state==='DISABLED'&&!synthetic&&<Link className="inline-link" to="/settings">동의 설정</Link>}<Feedback message={a.message}/>
+  {state==='DISABLED'&&<Link className="inline-link" to="/settings">동의 설정</Link>}<Feedback message={a.message}/>
  </div>;
 }
 export function CheckInOffer(){

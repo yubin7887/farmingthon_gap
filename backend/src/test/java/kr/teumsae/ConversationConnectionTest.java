@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -28,9 +29,10 @@ class ConversationConnectionTest {
         server.start();
         try{
             String url="http://127.0.0.1:"+server.getAddress().getPort();
-            assertEquals("NOT_CONFIGURED",new SafetyAi(null,mapper,url,token,"").conversationConfiguration());
-            assertEquals("UNAVAILABLE",new SafetyAi(null,mapper,url,token+"wrong","test notice").conversationConfiguration());
-            var ai=new SafetyAi(null,mapper,url,token,"test notice");
+            var api=new Api(null,Clock.systemUTC());
+            assertEquals("NOT_CONFIGURED",new SafetyAi(api,mapper,url,token,"").conversationConfiguration());
+            assertEquals("UNAVAILABLE",new SafetyAi(api,mapper,url,token+"wrong","test notice").conversationConfiguration());
+            var ai=new SafetyAi(api,mapper,url,token,"test notice");
             assertEquals("CONFIGURED",ai.conversationConfiguration());assertNull(payload.get());
             assertEquals("REPLY",ai.conversation("CHAT",List.of(Map.of("role","user","text","synthetic only"))).type());
             assertEquals("synthetic only",mapper.readTree(payload.get()).path("messages").path(0).path("text").asText());

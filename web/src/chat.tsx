@@ -71,7 +71,7 @@ function ChatWindow({open,close,synthetic}:{open:boolean;synthetic:boolean;close
   },r=>{setRetry(null);setText('');if(r.safetyNotice)setSafe(r.safetyNotice);},[path+'/messages',checkInPath]);
  }
  return <section id="bird-chat-window" className="bird-chat" role="dialog" aria-labelledby="bird-chat-title" hidden={!open} onKeyDown={e=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){e.stopPropagation();close();}}}>
-  <header className="bird-chat-header"><img src={bird} alt="" width="39" height="39"/><div><h2 id="bird-chat-title">틈새와 틈새대화</h2><small>{synthetic?'가상학급 · 예시 입력으로 답변':provider.data?labels[provider.data.status]:'AI 챗봇'}</small></div><button type="button" className="icon-button" ref={minimize} onClick={close} aria-label="대화창 접기"><Minus size={21}/></button></header>
+  <header className="bird-chat-header"><img src={bird} alt="" width="39" height="39"/><div><h2 id="bird-chat-title">틈새와 틈새대화</h2><small>{provider.data?labels[provider.data.status]:'AI 챗봇'}</small></div><button type="button" className="icon-button" ref={minimize} onClick={close} aria-label="대화창 접기"><Minus size={21}/></button></header>
   <div className="bird-chat-body">
    {provider.data?.status==='CONSENT_REQUIRED'&&<Link className="inline-link" to="/settings" onClick={close}>개인정보 설정에서 외부 AI 대화 동의 확인</Link>}
    {(guidance||synthetic)&&<><PrivateSafetyNotice notice={guidance??null}/><div className="actions"><button type="button" className="button small" onClick={()=>setSupport(true)}>{synthetic?'가상 상담 요청':'상담 연결 확인'}</button></div>{!synthetic&&<p className="muted">동의하기 전에는 선생님에게 알림이나 대화 내용이 전송되지 않아요.</p>}</>}

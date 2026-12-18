@@ -13,7 +13,8 @@ class Support {
     static final List<String> STATES=List.of("SENT","ACKNOWLEDGED","SCHEDULING","COMPLETED");
     final Api a; final Limits limits; final boolean drawingScoring;
     Support(Api a,Limits l,@Value("${app.drawing-scoring:false}") boolean ds){this.a=a;limits=l;drawingScoring=ds;}
-    @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' order by m.name",u.school(),u.cls()).stream().filter(r->!a.syntheticClassroom(u)||same(r,"id",DemoSampleData.TEACHER)).map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
+    @GetMapping("/support/recipients") Object recipients(){var u=a.user("STUDENT");var school=a.one("select opens,alternative from schools where id=?",u.school());return m("requesterName",u.name(),"consentNoticeVersion",NOTICE,"availableHours",school.get("opens"),"alternative",school.get("alternative"),"items",a.db.queryForList("select distinct m.id,m.name from members m join class_teachers t on t.teacher_id=m.id where m.school_id=? and t.class_id=? and m.approved=true and m.enabled=true and m.role='TEACHER' order by m.name",u.school(),u.cls()).stream().filter(r->canSelectRecipient(u,s(r,"id"))).map(r->m("id",r.get("id"),"name",r.get("name"),"availableHours",school.get("opens"))).toList(),"nextCursor",null);}
+    private boolean canSelectRecipient(Member student,String teacher){return a.presentationMode()||!a.syntheticClassroom(student)||DemoSampleData.TEACHER.equals(teacher);}
     static final int OFFER_THRESHOLD=3;
     @GetMapping("/support/check-in") @Transactional(readOnly=true) Object checkIn(){
         var u=a.user("STUDENT");var days=breakdown(u.id(),a.today());return m("suggested",days.stream().mapToInt(day->n(day,"points")).sum()>=OFFER_THRESHOLD);
@@ -35,7 +36,7 @@ class Support {
     }
     @PostMapping("/support/requests") @Transactional Object send(@RequestBody Map<String,Object> in){
         var u=a.user("STUDENT");boolean simulation=a.syntheticClassroom(u);String client=client(in,"clientRequestId"),teacher=value(in,"teacherId",36),message=simulation?"가상학급 시연: 상담 요청이 접수됐어요.":value(in,"message",4000),notice=simulation?NOTICE:value(in,"consentNoticeVersion",30);
-        if(simulation&&!DemoSampleData.TEACHER.equals(teacher))throw error(409,"RECIPIENT_UNAVAILABLE","가상 교사에게만 예시 요청을 보낼 수 있어요.");
+        if(!canSelectRecipient(u,teacher))throw error(409,"RECIPIENT_UNAVAILABLE","가상 교사에게만 예시 요청을 보낼 수 있어요.");
         if(!simulation&&!Boolean.TRUE.equals(in.get("consent")))throw error(400,"CONSENT_REQUIRED","전송 동의를 확인해 주세요.");
         String urgency=in.containsKey("urgency")?enumValue(in,"urgency",Set.of("STANDARD","QUICK_CHECK")):"STANDARD";
         // Preserve idempotency for pre-migration standard requests.

@@ -297,6 +297,12 @@
                 "type": "null"
               }
             ]
+          },
+          "syntheticClassroom": {
+            "type": "boolean"
+          },
+          "presentationMode": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -304,7 +310,9 @@
           "name",
           "role",
           "schoolName",
-          "className"
+          "className",
+          "syntheticClassroom",
+          "presentationMode"
         ]
       },
       "Message": {
@@ -6299,6 +6307,9 @@
                             "type": "string"
                           },
                           "name": {
+                            "type": "string"
+                          },
+                          "email": {
                             "type": "string"
                           },
                           "total": {

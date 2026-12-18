@@ -69,26 +69,37 @@ class PlatformAdministration {
     ResponseEntity<?> scores(@PathVariable String schoolId, @PathVariable String classId,
                              @RequestParam(defaultValue="0") String cursor) {
         checkSchool(schoolId);
-        var scenario=DemoSampleData.SCENARIOS.stream().filter(s->s.cls().equals(classId)).findFirst().orElse(null);
-        if(!mayPreview(schoolId)||scenario==null||a.one("select id from classes where id=? and school_id=?",classId,schoolId)==null)throw missing();
+        if(!mayPreview(schoolId)||a.one("select id from classes where id=? and school_id=?",classId,schoolId)==null)throw missing();
         int offset=cursor(cursor);
-        // Never include arbitrary or self-registered accounts, even in the synthetic school.
-        var roster=java.util.stream.IntStream.range(0,scenario.students()).mapToObj(scenario::student)
-            .map(id->a.one("select id,name from members where id=? and school_id=? and class_id=? and role='STUDENT' and enabled and approved and guardian<>'PENDING'",id,schoolId,classId))
-            .filter(java.util.Objects::nonNull).skip(offset).limit(31).toList();
+        var roster=scoreRoster(schoolId,classId,offset);
         var date=a.today();
         var students=roster.stream().limit(30).map(row->{
             var days=support.breakdown(s(row,"id"),date);
             int total=days.stream().mapToInt(day->n(day,"points")).sum();
-            return m("id",row.get("id"),"name",row.get("name"),"total",total,
+            var score=m("id",row.get("id"),"name",row.get("name"),"total",total,
                 "meetsThreshold",total>=Support.OFFER_THRESHOLD,"days",days);
+            if(row.containsKey("email"))score.put("email",row.get("email"));
+            return score;
         }).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(m(
             "syntheticOnly",true,"date",date,"threshold",Support.OFFER_THRESHOLD,"drawingScoring",support.usesDrawingPoints(),
             "items",students,"nextCursor",roster.size()>30?String.valueOf(offset+30):null));
     }
 
-    private boolean mayPreview(String schoolId){return demo&&DemoSampleData.SCHOOL.equals(schoolId);}
+    private java.util.List<Map<String,Object>> scoreRoster(String schoolId,String classId,int offset){
+        if(a.presentationMode())return a.db.queryForList("""
+            select id,name,email from members
+            where school_id=? and class_id=? and role='STUDENT' and enabled and approved and guardian<>'PENDING'
+            order by name,id limit 31 offset ?
+            """,schoolId,classId,offset);
+
+        var scenario=DemoSampleData.SCENARIOS.stream().filter(s->s.cls().equals(classId)).findFirst().orElseThrow(Api::missing);
+        return java.util.stream.IntStream.range(0,scenario.students()).mapToObj(scenario::student)
+            .map(id->a.one("select id,name from members where id=? and school_id=? and class_id=? and role='STUDENT' and enabled and approved and guardian<>'PENDING'",id,schoolId,classId))
+            .filter(java.util.Objects::nonNull).skip(offset).limit(31).toList();
+    }
+
+    private boolean mayPreview(String schoolId){return demo&&(a.presentationMode()||DemoSampleData.SCHOOL.equals(schoolId));}
 
     private Member checkSchool(String schoolId) {
         var user=a.user("PLATFORM_ADMIN");
