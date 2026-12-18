@@ -22,6 +22,12 @@ class SafetyAi {
     SafetyAi(Api a,ObjectMapper mapper,@Value("${app.ai-url:}") String url,@Value("${app.ai-token:}") String secret,@Value("${app.ai-provider-notice:}") String providerNotice){this.a=a;this.mapper=mapper;this.url=url.replaceAll("/+$","");this.secret=secret;this.providerNotice=providerNotice.strip();}
     String providerNoticeVersion(){return "p-"+hash(NOTICE+"\n"+providerNotice).substring(0,24);}
     boolean conversationEnabled(){return !providerNotice.isBlank()&&!url.isBlank()&&secret.length()>=32;}
+    String conversationConfiguration(){
+        if(!conversationEnabled())return "NOT_CONFIGURED";
+        var r=call("conversation/status",null,null);
+        if(r==null||!(r.get("configured") instanceof Boolean configured))return "UNAVAILABLE";
+        return configured?"CONFIGURED":"NOT_CONFIGURED";
+    }
     static String classify(String raw){
         String text=Normalizer.normalize(raw,Normalizer.Form.NFKC).replaceAll("[\\p{Cf}]","");
         boolean ambiguous=false;
@@ -70,7 +76,8 @@ class SafetyAi {
     @SuppressWarnings("unchecked") private Map<String,Object> call(String path,Map<String,Object> payload,byte[] png){
         if(url.isBlank()||secret.length()<32)return null;
         try{var req=HttpRequest.newBuilder(URI.create(url+"/internal/v1/"+path)).timeout(Duration.ofSeconds(5)).header("Authorization","Bearer "+secret);
-            if(png==null)req.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(payload)));
+            if(payload==null&&png==null)req.GET();
+            else if(png==null)req.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(payload)));
             else req.header("Content-Type","image/png").header("X-Request-ID",id()).POST(HttpRequest.BodyPublishers.ofByteArray(png));
             var res=BoundedHttp.send(http,req.build(),16000,Duration.ofSeconds(5));return res.statusCode()==200?mapper.readValue(res.body(),Map.class):null;
         }catch(InterruptedException e){Thread.currentThread().interrupt();return null;}catch(Exception e){return null;}

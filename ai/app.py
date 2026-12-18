@@ -6,6 +6,7 @@ import math
 import os
 import threading
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Literal, Any
 
@@ -226,21 +227,53 @@ async def drawing_analysis(request: Request, x_request_id: str = Header(min_leng
     return DrawingOut(classification="UNAVAILABLE", modelVersion="openai-CLIP-RN50", policyVersion=os.getenv("CLIP_POLICY_VERSION", "disabled"))
 
 
+def conversation_provider() -> tuple[str, str] | None:
+    endpoint = os.getenv("APPROVED_CONVERSATION_URL", "").strip()
+    token = os.getenv("APPROVED_CONVERSATION_TOKEN", "").strip()
+    if os.getenv("CONVERSATION_MODE") != "approved-provider" or os.getenv("PROVIDER_REVIEWED") != "1" or not token:
+        return None
+    try:
+        url = urlsplit(endpoint)
+        host = (url.hostname or "").rstrip(".")
+        direct_google = host in {"googleapis.com", "google.com"} or host.endswith((".googleapis.com", ".google.com"))
+        # This must be the school's reviewed adapter, not a direct Google API endpoint.
+        if url.scheme != "https" or not host or direct_google or url.username is not None or url.password is not None or url.query or url.fragment:
+            return None
+        _ = url.port  # Reject invalid port syntax before treating it as configured.
+    except ValueError:
+        return None
+    return endpoint, token
+
+
+class ConversationStatus(BaseModel):
+    configured: bool
+
+
+@APP.get("/internal/v1/conversation/status", response_model=ConversationStatus, dependencies=[Depends(authorize)])
+def conversation_status():
+    # No network call to an external provider and no conversation content.
+    return ConversationStatus(configured=conversation_provider() is not None)
+
+
 @APP.post("/internal/v1/conversation", response_model=Reply | Handoff, dependencies=[Depends(authorize)])
 def conversation(body: ConversationIn):
     # 실제 학생 서비스에는 Gemini 경로를 사용하지 않는다. 심사된 전용 어댑터만 연결한다.
-    mode, endpoint = os.getenv("CONVERSATION_MODE"), os.getenv("APPROVED_CONVERSATION_URL")
-    if mode != "approved-provider" or not endpoint or not endpoint.startswith("https://") or not os.getenv("APPROVED_CONVERSATION_TOKEN") or os.getenv("PROVIDER_REVIEWED") != "1":
+    provider = conversation_provider()
+    if provider is None:
         raise HTTPException(503, "No reviewed provider configured")
+    endpoint, token = provider
     try:
         data = {"system": SYSTEM, "mode": body.mode, "messages": [m.model_dump() for m in body.messages]}
-        req = urllib.request.Request(endpoint, data=json.dumps(data, ensure_ascii=False).encode(), headers={"Content-Type":"application/json", "Authorization":"Bearer "+os.environ["APPROVED_CONVERSATION_TOKEN"]})
+        req = urllib.request.Request(endpoint, data=json.dumps(data, ensure_ascii=False).encode(), headers={"Content-Type":"application/json", "Authorization":"Bearer "+token})
         # 비밀 값이 든 요청이 리디렉션을 따라가지 못하게 한다.
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, *args, **kwargs):
                 return None
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=3) as response:
-            res = RESULT.validate_json(response.read(16001))
+            raw = response.read(16001)
+        if len(raw) > 16000:
+            raise ValueError("Response too large")
+        res = RESULT.validate_json(raw)
         if isinstance(res, Reply) and res.type != ("REPLY" if body.mode == "CHAT" else "SUMMARY"):
             raise ValueError("mode mismatch")
         return res

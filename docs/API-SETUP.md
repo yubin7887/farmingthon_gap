@@ -17,6 +17,23 @@
 
 DataZoom과 Wee 기관 검색은 [DataZoom](https://datazoom.kfsp.or.kr/main.do)·[Wee 기관찾기](https://www.wee.go.kr/center?menuId=MENU002100100000000)를 참고해 학교 담당자가 확인합니다. 현재 프로젝트는 두 사이트에서 자동 수집하지 않으며, 별도 키 등록도 없습니다. 정서·행동특성검사 공개표는 CSV 등록이라 키가 없습니다.
 
+## 틈새와 틈새대화 · Gemini 연결 진단
+
+[Google AI Studio Gemini API 추가 약관(연령 요건)](https://aistudio.google.com/docs/terms#age-requirements)은 만 18세 미만을 대상으로 하거나 접근할 가능성이 있는 앱에 이 API를 사용하는 것을 제한합니다. 틈새의 학생용 대화는 `GEMINI_API_KEY`를 읽거나, 그 키로 학생 대화를 전송하지 않습니다. `START-DEMO.cmd`와 `START-SAFETY-TEST.cmd`는 외부 AI 연결을 끕니다.
+
+성인 개발자가 격리된 환경에서 발급받은 키를 확인하려면 아래를 실행하세요. FastAPI 의존성 설치가 필요하며, 스크립트는 현재 프로세스 또는 Windows 사용자 범위의 `GEMINI_API_KEY`를 임시로 가져옵니다. 키를 인자로 전달하거나 출력하지 않습니다.
+
+```powershell
+# 모델 조회만: 합성 대화 또한 보내지 않습니다.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-gemini.ps1 -ConfirmAdultSynthetic -MetadataOnly
+# 고정된 가상 문장 하나로 실제 생성 응답을 점검합니다. 쿼터가 사용될 수 있습니다.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-gemini.ps1 -ConfirmAdultSynthetic -Case reply
+```
+
+기본 모델은 `gemini-3.6-flash`이고 성인 진단 환경에서만 `GEMINI_EVAL_MODEL`로 명시적으로 변경할 수 있습니다. 예를 들어 `$env:GEMINI_EVAL_MODEL='gemini-3.5-flash-lite'`를 지정하면 Flash-Lite로 같은 합성 점검을 실행합니다. 모델 조회 성공 후 생성이 타임아웃이면 키가 미등록인 것이 아니라 생성 응답을 받지 못한 상태입니다. 같은 키를 학생 앱 설정에 넣어 해결하지 마세요.
+
+학생용 외부 AI가 필요하면 학교가 연령·개인정보 처리 조건을 검토한 HTTPS 어댑터를 연결해야 합니다. Spring에는 `AI_URL`, `AI_TOKEN`, `AI_PROVIDER_NOTICE`, FastAPI에는 동일한 `AI_TOKEN`, `CONVERSATION_MODE=approved-provider`, `PROVIDER_REVIEWED=1`, `APPROVED_CONVERSATION_URL`, `APPROVED_CONVERSATION_TOKEN`을 설정합니다. 학생이 해당 고지에 동의하기 전에는 대화 원문을 전송하지 않습니다. `외부 AI 사용 설정됨`은 Spring과 내부 FastAPI 설정 확인을 뜻하며 외부 모델 호출 성공을 보장하지 않습니다. 장애 시 기본 도움 안내·로컬 초안·상담 요청은 계속 사용할 수 있습니다.
+
 ## 1. 안전하게 서버에 넣기
 
 `.env.example`은 이름 예시이고 자바·파이썬이 `.env` 파일을 자동으로 읽지 않습니다. PowerShell에서 값을 설정한 뒤 **같은 터미널**에서 프로세스를 시작하거나 배포 서비스의 Secret/환경 변수 기능을 쓰세요. `web/`, `VITE_*`, GitHub 커밋, 채팅에 키를 넣으면 안 됩니다. 같은 예시는 값을 화면에 표시하지 않고 현재 프로세스 환경에만 주입합니다.

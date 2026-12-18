@@ -19,7 +19,8 @@ class Rules(unittest.TestCase):
 
     def test_openapi(self):
         schema = APP.openapi()
-        self.assertEqual(len(schema['paths']), 4)
+        self.assertIn('/internal/v1/conversation/status', schema['paths'])
+        self.assertEqual(len(schema['paths']), 5)
         self.assertIn('image/png', schema['paths']['/internal/v1/drawing-analysis']['post']['requestBody']['content'])
 
 class Emotion(unittest.TestCase):

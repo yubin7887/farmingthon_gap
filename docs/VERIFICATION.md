@@ -17,6 +17,11 @@
 - PostgreSQL 17.12: Flyway V1~V5가 적용된 새 테스트 스키마에서 일반 HTTP 회귀 테스트를 통과했습니다. 테스트 점수 모드는 설계상 H2 메모리 DB만 사용합니다.
 - 재현: 일반 회귀 `node scripts/smoke.mjs`, 위험 대응 `node scripts/safety-smoke.mjs`, 브라우저 `node scripts/safety-browser.mjs`. 모두 각각 새 데모를 대상으로 실행합니다. 합성 모드 및 브라우저 의존성은 [검증 안내](SAFETY-TEST.md)를 참고하세요.
 
+### 대화 연결 진단 검증
+
+- 성인 합성 환경: 등록한 키로 `gemini-3.6-flash` 메타데이터 조회 성공, 같은 모델의 생성은 시간 초과. `gemini-3.5-flash-lite`는 고정 합성 문장의 채팅 응답 성공, 별도 요약 요청은 HTTP 503. 학생 메시지나 기록은 전송하지 않았습니다.
+- Python 단위·HTTP 12개, Java 8개, React 프로덕션 빌드 통과. 내부 연결 상태 확인에는 대화 본문을 보내지 않는지, Google AI Studio 키만으로 학생용 대화가 활성화되지 않는지 검증했습니다. 실제 학교의 승인 공급자와 연결하는 운영 검증은 별도로 필요합니다.
+
 ## 재현
 
 - Windows: `START-DEMO.cmd` (기본 4173). 소스 ZIP은 첫 빌드에 인터넷 필요; 검증용 바이너리 ZIP은 Java 21·Node 22 이상이면 빌드 없이 실행.

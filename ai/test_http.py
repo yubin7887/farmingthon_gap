@@ -18,7 +18,7 @@ class HttpContract(unittest.TestCase):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         clean = {name: value for name, value in os.environ.items() if name not in {"KOBERT_APPROVED_HEAD", "KOBERT_EMOTION_ENABLED", "CLIP_ENABLED", "CONVERSATION_MODE", "APPROVED_CONVERSATION_URL", "PROVIDER_REVIEWED", "APPROVED_CONVERSATION_TOKEN"}}
-        cls.app = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:APP", "--host", "127.0.0.1", "--port", str(port), "--no-access-log"], env={**clean, "AI_TOKEN":TEST_TOKEN}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.app = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:APP", "--host", "127.0.0.1", "--port", str(port), "--no-access-log"], env={**clean, "AI_TOKEN":TEST_TOKEN, "GEMINI_API_KEY":"not-a-real-key-test-only"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.stop)
         cls.url = f"http://127.0.0.1:{port}"
         for _ in range(100):
@@ -50,6 +50,11 @@ class HttpContract(unittest.TestCase):
         payload = json.dumps({"requestId":"synthetic", "mode":"CHAT", "messages":[{"role":"user", "text":"테스트"}]}).encode()
         self.assertEqual(self.request("POST", path, payload, {"Content-Type":"application/json"})[0], 401)
         self.assertEqual(self.request("POST", path, payload, {"Content-Type":"application/json", "Authorization":f"Bearer {TEST_TOKEN}"})[0], 503)
+
+    def test_gemini_key_alone_never_enables_student_chat(self):
+        path = "/internal/v1/conversation/status"
+        self.assertEqual(self.request("GET", path)[0], 401)
+        self.assertEqual(self.request("GET", path, headers={"Authorization":f"Bearer {TEST_TOKEN}"}), (200, {"configured":False}))
 
     def test_emotion_disabled_and_authenticated(self):
         path = "/internal/v1/emotion-analysis"

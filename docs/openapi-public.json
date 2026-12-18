@@ -3380,6 +3380,51 @@
         }
       }
     },
+    "/chat/sessions/provider-status": {
+      "get": {
+        "operationId": "get_chat_sessions_provider_status",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_CONFIGURED",
+                        "UNAVAILABLE",
+                        "CONSENT_REQUIRED",
+                        "CONFIGURED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "공통 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/chat/sessions": {
       "get": {
         "operationId": "get_chat_sessions",

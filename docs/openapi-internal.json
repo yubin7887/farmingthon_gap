@@ -167,6 +167,46 @@
         }
       }
     },
+    "/internal/v1/conversation/status": {
+      "get": {
+        "summary": "Conversation Status",
+        "operationId": "conversation_status_internal_v1_conversation_status_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/conversation": {
       "post": {
         "summary": "Conversation",
@@ -261,6 +301,19 @@
           "messages"
         ],
         "title": "ConversationIn"
+      },
+      "ConversationStatus": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configured"
+        ],
+        "title": "ConversationStatus"
       },
       "DrawingOut": {
         "properties": {

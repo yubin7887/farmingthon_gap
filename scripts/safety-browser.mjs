@@ -14,6 +14,9 @@ try{
  assert.equal(await test.getByRole('table').nth(1).getByRole('row').count(),13);
  await login(student,'fixture-priority-0@teumsae.test');const offer=student.getByRole('region',{name:'나에게만 보이는 상담 제안'});await offer.waitFor();
  const mood=student.getByRole('dialog',{name:'오늘 기분은 어때요?'});await mood.waitFor({timeout:3000}).catch(()=>{});if(await mood.isVisible())await mood.getByRole('button',{name:'건너뛰기'}).click();
+ await student.getByRole('button',{name:'틈새와 틈새대화',exact:true}).click();
+ await student.getByText('외부 AI 미설정 · 기본 안내 모드',{exact:true}).waitFor();
+ await student.getByRole('button',{name:'대화창 접기',exact:true}).click();
  await offer.getByRole('link',{name:'상담 알아보기'}).click();await student.getByRole('button',{name:'직접 상담 요청'}).click();
  await student.getByLabel('받는 선생님').selectOption({label:'합성 담당 교사'});await student.getByLabel('보낼 문장').fill('브라우저 안전 검증 요청');
  await student.getByRole('checkbox',{name:'가능한 시간에 빠르게 확인해 주세요.'}).check();await student.getByRole('button',{name:'다음: 내용 확인'}).click();

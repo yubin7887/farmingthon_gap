@@ -11,6 +11,12 @@ class Chat {
     static final String PURPOSE="CONVERSATION_PROVIDER";
     final Api a; final SafetyAi ai; final Limits limits;
     Chat(Api a,SafetyAi ai,Limits l){this.a=a;this.ai=ai;limits=l;}
+    @GetMapping("/provider-status") Object providerStatus(){
+        var u=a.user("STUDENT");limits.take("chat-status:"+u.id(),60,3600);
+        String status=ai.conversationConfiguration();
+        if(status.equals("CONFIGURED")&&!a.consent(u.id(),PURPOSE,ai.providerNoticeVersion()))status="CONSENT_REQUIRED";
+        return m("status",status);
+    }
     @GetMapping Object current(){return m("session",findActive(a.user("STUDENT")));}
     @PostMapping @Transactional Object start(){
         var u=a.user("STUDENT");a.lock(u);var existing=findActive(u);if(existing!=null)return existing;

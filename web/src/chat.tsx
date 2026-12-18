@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,BookOpen,FileText,Minus,Send} from 'lucide-react';
 import {useQueryClient} from '@tanstack/react-query';
-import {useNavigate} from 'react-router-dom';
+import {Link,useNavigate} from 'react-router-dom';
 import {api,ApiError,ask,id,kst,useAction,type List,type Safety} from './api';
 import {supportDraftKey} from './student';
 import {Feedback,Load,Modal,SafetyBox} from './ui';
@@ -13,6 +13,8 @@ type Draft={message:string;clientMessageId:string};
 type Summary={text:string;local:boolean};
 const chatPath='/chat/sessions';
 const sessionKey=['active-chat-session'];
+const providerPath='/chat/sessions/provider-status';
+const statusLabels={CONFIGURED:'외부 AI 사용 설정됨',CONSENT_REQUIRED:'외부 AI 사용 동의 필요',NOT_CONFIGURED:'외부 AI 미설정 · 기본 안내 모드',UNAVAILABLE:'대화 서비스 연결 불가 · 기본 안내 모드'};
 
 export function ChatWidget({open,onOpenChange}:{open:boolean;onOpenChange:(value:boolean)=>void}){
  const [visited,setVisited]=useState(false);
@@ -35,6 +37,7 @@ function ChatWindow({open,close}:{open:boolean;close:()=>void}){
  const a=useAction(),messages=useRef<HTMLDivElement>(null),minimize=useRef<HTMLButtonElement>(null);
  const path=session?chatPath+'/'+session.id:null;
  const q=ask<List<ChatMessage>>(path?path+'/messages':undefined);
+ const provider=ask<{status:keyof typeof statusLabels}>(open?providerPath:undefined);
  function getSession(){
   const cached=client.getQueryData<Session>(sessionKey);
   if(cached&&Date.parse(cached.expiresAt)<=Date.now())client.removeQueries({queryKey:sessionKey});
@@ -88,16 +91,17 @@ function ChatWindow({open,close}:{open:boolean;close:()=>void}){
   });
  }
  return <section id="bird-chat-window" className="bird-chat" role="dialog" aria-labelledby="bird-chat-title" hidden={!open} onKeyDown={e=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){e.stopPropagation();close();}}}>
-  <header className="bird-chat-header"><img src={bird} alt="" width="39" height="39"/><div><h2 id="bird-chat-title">틈새와 틈새대화</h2><small>AI 챗봇</small></div><button type="button" className="icon-button" ref={minimize} onClick={close} aria-label="대화창 접기"><Minus size={21}/></button></header>
+  <header className="bird-chat-header"><img src={bird} alt="" width="39" height="39"/><div><h2 id="bird-chat-title">틈새와 틈새대화</h2><small>{provider.data?statusLabels[provider.data.status]:provider.isError?'대화 연결 상태를 확인하지 못했어요':'대화 연결 상태 확인 중…'}</small></div><button type="button" className="icon-button" ref={minimize} onClick={close} aria-label="대화창 접기"><Minus size={21}/></button></header>
   <div className="bird-chat-body">
    {guidance&&<SafetyBox value={guidance}/>}
+   {provider.data?.status==='CONSENT_REQUIRED'&&<p className="callout">외부 AI를 사용하려면 <Link to="/settings" onClick={close}>내 설정의 제공자 안내를 확인</Link>해 주세요. 동의하지 않아도 도움 안내와 상담 요청을 이용할 수 있어요.</p>}
    <Feedback message={a.message||startup.error}/>
    {startup.loading?<p className="empty" role="status">대화를 여는 중…</p>:!path||expired?<div className="actions"><button className="button primary" onClick={start}>{startup.error?'다시 연결':'새 대화 시작'}</button></div>:<>
     <div className="chat-messages" role="log" aria-label="대화 내용" tabIndex={0} ref={messages}><Load query={q}>
      <div className="chat-pair"><div className="bubble greeting"><span>틈새</span>안녕, 나는 틈새야! 오늘 있었던 일부터 가볍게 이야기해도 좋아.</div></div>
      {q.data?.items.map(row=><div className="chat-pair" key={row.clientMessageId}>
       <div className="bubble user"><span>나</span><div>{row.message}</div></div>
-      {row.type==='SAFETY_GUIDANCE'&&row.safetyNotice?<button className="button small" onClick={()=>setSafe(row.safetyNotice)}>안내 다시 보기</button>:<div className="bubble"><span>{row.type==='FALLBACK'?'연결 안내':'틈새'}</span>{row.type==='FALLBACK'?'지금은 답변을 만들 수 없어요. 잠시 후 다시 이야기해 주세요.':row.text}</div>}
+      {row.type==='SAFETY_GUIDANCE'&&row.safetyNotice?<button className="button small" onClick={()=>setSafe(row.safetyNotice)}>안내 다시 보기</button>:<div className="bubble"><span>{row.type==='FALLBACK'?'연결 안내':'틈새'}</span>{row.text}</div>}
      </div>)}
     </Load></div>
     <form onSubmit={e=>{e.preventDefault();if(text.trim())send(retry?.message===text?retry:{message:text,clientMessageId:id()});}}>

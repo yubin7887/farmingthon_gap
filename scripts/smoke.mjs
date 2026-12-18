@@ -41,6 +41,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 const draw=new FormData();draw.append('file',new Blob([png],{type:'image/png'}),'dot.png');draw.append('expectedVersion','0');
 const drawing=await student.req(journal+'/drawing','PUT',draw);assert.equal(drawing.analysisState,'DISABLED');assert.equal((await student.req(journal+'/drawing')).at(0),137);
 await student.req(journal+'/analysis-corrections','PUT',{source:'DRAWING',sourceVersion:drawing.version});assert.equal((await student.req(journal)).drawing.excludedFromSuggestion,true);
+assert.equal((await student.req('/chat/sessions/provider-status')).status,'NOT_CONFIGURED');
 const ch=(await student.req('/chat/sessions','POST')).id;assert.equal((await alt.req('/chat/sessions')).session.id,ch);assert.equal((await alt.req('/chat/sessions','POST')).id,ch);const msg=t=>student.req(`/chat/sessions/${ch}/messages`,'POST',{clientMessageId:randomUUID(),message:t});
 assert.equal((await msg('안녕하세요')).type,'FALLBACK');const draft=await student.req(`/chat/sessions/${ch}/summary`,'POST');assert.equal(draft.type,'LOCAL_DRAFT');assert.match(draft.text,/안녕하세요/);assert.equal((await msg('지금 죽고 싶어요')).safetyNotice.kind,'IMMEDIATE_GUIDANCE');assert.equal((await student.req(`/chat/sessions/${ch}/summary`,'POST')).type,'SAFETY_GUIDANCE');assert.equal((await msg('자해 생각이 들어요')).safetyNotice.kind,'CHECK_IN');assert.equal((await msg('친구가 죽고 싶다고 했어요')).type,'FALLBACK');
 assert.equal((await student.req('/support/requests')).items.length,0);
