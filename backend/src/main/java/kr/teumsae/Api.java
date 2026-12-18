@@ -8,6 +8,9 @@ import java.util.*;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -34,7 +37,11 @@ class Api {
     void lock(Member m){var r=one("select auth_epoch,enabled,approved,guardian from members where id=? for update",m.id);if(r==null||!same(r,"auth_epoch",m.epoch)||!b(r,"enabled")||!b(r,"approved")||same(r,"guardian","PENDING"))throw error(401,"UNAUTHENTICATED","다시 로그인해 주세요.");}
     @Value("${app.ai-provider-notice:}") String externalNotice="";
     String analysisNoticeVersion(){return "a-"+hash(NOTICE+"\n"+externalNotice.strip()).substring(0,24);}
-    boolean consent(String id,String purpose){return consent(id,purpose,analysisNoticeVersion());}
+    @Autowired(required=false) Environment environment;
+    boolean demoMode(){return environment!=null&&environment.acceptsProfiles(Profiles.of("demo & !production"));}
+    boolean syntheticClassroom(Member member){return demoMode()&&DemoSampleData.SCHOOL.equals(member.school());}
+    boolean syntheticStudent(String id){return demoMode()&&one("select 1 from members where id=? and school_id=? and role='STUDENT'",id,DemoSampleData.SCHOOL)!=null;}
+    boolean consent(String id,String purpose){return syntheticStudent(id)||consent(id,purpose,analysisNoticeVersion());}
     boolean consent(String id,String purpose,String notice){return one("select 1 from consents where member_id=? and purpose=? and granted=true and notice=?",id,purpose,notice)!=null;}
     Map<String,Object> one(String q,Object...args){var out=db.queryForList(q,args);return out.isEmpty()?null:out.getFirst();}
     OffsetDateTime now(){return clock.instant().atZone(KST).toOffsetDateTime();} LocalDate today(){return LocalDate.now(clock.withZone(KST));}

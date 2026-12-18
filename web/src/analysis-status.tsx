@@ -1,6 +1,6 @@
 import {useEffect} from 'react';
 import {Link} from 'react-router-dom';
-import {api,ask,useAction,type Safety} from './api';
+import {api,ask,useAction,type Me,type Safety} from './api';
 import {Feedback} from './ui';
 
 export type AnalysisState='DISABLED'|'PENDING'|'READY'|'UNAVAILABLE';
@@ -14,10 +14,11 @@ export function useAnalysisPoll(pending:boolean,refresh:()=>void){
  },[pending,refresh]);
 }
 export function AnalysisStatus({state,url,payload,keys,label}:{state:AnalysisState;url:string;payload:object;keys:string[];label:string}){
- const a=useAction();
- return <div className="actions"><small className="muted" role="status">{label}: {stateLabel[state]}</small>
+ const a=useAction(),me=ask<Me>('/auth/me');
+ const synthetic=me.data?.syntheticClassroom;
+ return <div className="actions"><small className="muted" role="status">{synthetic?'가상 예시 · ':''}{label}: {stateLabel[state]}</small>
   {(state==='DISABLED'||state==='UNAVAILABLE')&&<button type="button" className="button small" disabled={a.busy} onClick={()=>a.act(()=>api(url,'POST',payload),undefined,[...keys,checkInPath])}>{state==='DISABLED'?'분석 요청':'분석 다시 시도'}</button>}
-  {state==='DISABLED'&&<Link className="inline-link" to="/settings">동의 설정</Link>}<Feedback message={a.message}/>
+  {state==='DISABLED'&&!synthetic&&<Link className="inline-link" to="/settings">동의 설정</Link>}<Feedback message={a.message}/>
  </div>;
 }
 export function CheckInOffer(){

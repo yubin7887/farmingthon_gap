@@ -15,18 +15,18 @@ const sessionKey=['active-chat-session'];
 const statusPath='/chat/sessions/provider-status';
 const labels={CONFIGURED:'외부 AI 대화',CONSENT_REQUIRED:'외부 AI 대화에 동의가 필요해요',NOT_CONFIGURED:'기본 안내 모드',UNAVAILABLE:'외부 AI 연결 불가'};
 
-export function ChatWidget({open,onOpenChange}:{open:boolean;onOpenChange:(value:boolean)=>void}){
+export function ChatWidget({open,onOpenChange,synthetic}:{open:boolean;synthetic:boolean;onOpenChange:(value:boolean)=>void}){
  const [visited,setVisited]=useState(false);
  const launcher=useRef<HTMLButtonElement>(null);
  useEffect(()=>{if(open)setVisited(true);},[open]);
  function close(){onOpenChange(false);launcher.current?.focus({preventScroll:true});}
  return <>
   <button type="button" className="bird-launcher" aria-label={open?'틈새 대화창 접기':'틈새와 틈새대화'} aria-expanded={open} aria-controls={open||visited?'bird-chat-window':undefined} ref={launcher} onClick={()=>open?close():onOpenChange(true)}><img src={bird} alt="" width="48" height="48"/>{!open&&<span className="bird-tooltip" aria-hidden="true">틈새와 틈새대화</span>}</button>
-  {(open||visited)&&<ChatWindow open={open} close={close}/>}
+  {(open||visited)&&<ChatWindow synthetic={synthetic} open={open} close={close}/>}
  </>;
 }
 
-function ChatWindow({open,close}:{open:boolean;close:()=>void}){
+function ChatWindow({open,close,synthetic}:{open:boolean;synthetic:boolean;close:()=>void}){
  const client=useQueryClient();
  const [session,setSession]=useState<Session|null>(null),[text,setText]=useState(''),[retry,setRetry]=useState<Draft|null>(null);
  const [safe,setSafe]=useState<Safety|null>(null),[support,setSupport]=useState(false),[sent,setSent]=useState(false);
@@ -71,11 +71,11 @@ function ChatWindow({open,close}:{open:boolean;close:()=>void}){
   },r=>{setRetry(null);setText('');if(r.safetyNotice)setSafe(r.safetyNotice);},[path+'/messages',checkInPath]);
  }
  return <section id="bird-chat-window" className="bird-chat" role="dialog" aria-labelledby="bird-chat-title" hidden={!open} onKeyDown={e=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){e.stopPropagation();close();}}}>
-  <header className="bird-chat-header"><img src={bird} alt="" width="39" height="39"/><div><h2 id="bird-chat-title">틈새와 틈새대화</h2><small>{provider.data?labels[provider.data.status]:'AI 챗봇'}</small></div><button type="button" className="icon-button" ref={minimize} onClick={close} aria-label="대화창 접기"><Minus size={21}/></button></header>
+  <header className="bird-chat-header"><img src={bird} alt="" width="39" height="39"/><div><h2 id="bird-chat-title">틈새와 틈새대화</h2><small>{synthetic?'가상학급 · 예시 입력으로 답변':provider.data?labels[provider.data.status]:'AI 챗봇'}</small></div><button type="button" className="icon-button" ref={minimize} onClick={close} aria-label="대화창 접기"><Minus size={21}/></button></header>
   <div className="bird-chat-body">
    {provider.data?.status==='CONSENT_REQUIRED'&&<Link className="inline-link" to="/settings" onClick={close}>개인정보 설정에서 외부 AI 대화 동의 확인</Link>}
-   {guidance&&<><PrivateSafetyNotice notice={guidance}/><div className="actions"><button type="button" className="button small" onClick={()=>setSupport(true)}>상담 연결 확인</button></div><p className="muted">동의하기 전에는 선생님에게 알림이나 대화 내용이 전송되지 않아요.</p></>}
-   {sent&&<p className="callout" role="status">선택한 선생님에게 상담 요청을 보냈어요.</p>}
+   {(guidance||synthetic)&&<><PrivateSafetyNotice notice={guidance??null}/><div className="actions"><button type="button" className="button small" onClick={()=>setSupport(true)}>{synthetic?'가상 상담 요청':'상담 연결 확인'}</button></div>{!synthetic&&<p className="muted">동의하기 전에는 선생님에게 알림이나 대화 내용이 전송되지 않아요.</p>}</>}
+   {sent&&<p className="callout" role="status">{synthetic?'가상 교사 요청함에 등록했어요.':'선택한 선생님에게 상담 요청을 보냈어요.'}</p>}
    <Feedback message={a.message||startup.error}/>
    {startup.loading?<p className="empty" role="status">대화를 여는 중…</p>:!path||expired||limited?<div className="actions"><button className="button primary" onClick={start}>{startup.error?'다시 연결':'새 대화 시작'}</button></div>:<>
     <div className="chat-messages" role="log" aria-label="대화 내용" tabIndex={0} ref={messages}><Load query={q}>
@@ -91,6 +91,6 @@ function ChatWindow({open,close}:{open:boolean;close:()=>void}){
     </form>
    </>}
   </div>
-  {support&&<SupportConsent onClose={()=>setSupport(false)} onSent={()=>{setSupport(false);setSent(true);}}/>}
+  {support&&<SupportConsent synthetic={synthetic} onClose={()=>setSupport(false)} onSent={()=>{setSupport(false);setSent(true);}}/>}
  </section>;
 }

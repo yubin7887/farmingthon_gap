@@ -53,7 +53,7 @@ class Auth {
         var u=a.user();
         var school=u.school()==null?null:a.one("select name from schools where id=?",u.school());
         var cls=u.cls()==null?null:a.one("select name from classes where id=?",u.cls());
-        return m("id",u.id(),"name",u.name(),"role",u.role(),"schoolName",school==null?"전체 학교":school.get("name"),"className",cls==null?null:cls.get("name"));
+        return m("id",u.id(),"name",u.name(),"role",u.role(),"syntheticClassroom",a.syntheticClassroom(u),"schoolName",school==null?"전체 학교":school.get("name"),"className",cls==null?null:cls.get("name"));
     }
     @PostMapping("/logout") Object logout(HttpServletRequest q,HttpServletResponse r){if(q.getSession(false)!=null)q.getSession(false).invalidate();SecurityContextHolder.clearContext();r.setHeader("Clear-Site-Data","\"cache\", \"storage\"");return m("status","SIGNED_OUT");}
     private void newSession(HttpServletRequest q){if(q.getSession(false)!=null)q.getSession(false).invalidate();q.getSession(true);SecurityContextHolder.clearContext();}

@@ -47,14 +47,14 @@ export function StudentShell({me}:{me:Me}) {
   </header>
   <main id="main" className="content student-content">
    <CheckInOffer/>
-   <StudentRoutes/>
+   <StudentRoutes synthetic={!!me.syntheticClassroom}/>
    <footer className="footer student-footer"><span>© 틈새 · 학교 익명 커뮤니티와 개인 기록장</span></footer>
   </main>
-  <ChatWidget open={chatOpen} onOpenChange={setChatOpen}/>
+  <ChatWidget synthetic={!!me.syntheticClassroom} open={chatOpen} onOpenChange={setChatOpen}/>
  </div>;
 }
 
-function StudentRoutes(){
+function StudentRoutes({synthetic}:{synthetic:boolean}){
  const location=useLocation();
  const [shown,setShown]=useState(location);
  const face=useRef<HTMLDivElement>(null),turn=useRef<number|null>(null);
@@ -95,7 +95,7 @@ function StudentRoutes(){
   <Routes location={pending?shown:location}>
    <Route index element={<Community/>}/><Route path="posts/:id" element={<PostDetail/>}/>
    <Route path="journal" element={<Journal/>}/>
-   <Route path="settings" element={<SettingsPage/>}/>
+   <Route path="settings" element={<SettingsPage synthetic={synthetic}/>}/>
    <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>
  </div></div>;

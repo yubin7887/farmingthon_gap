@@ -14,7 +14,7 @@ class Chat {
     @GetMapping("/provider-status") Object providerStatus(){
         var u=a.user("STUDENT");limits.take("chat-status:"+u.id(),60,3600);
         String status=ai.conversationConfiguration();
-        if(status.equals("CONFIGURED")&&!a.consent(u.id(),PURPOSE,ai.providerNoticeVersion()))status="CONSENT_REQUIRED";
+        if(status.equals("CONFIGURED")&&!a.syntheticClassroom(u)&&!a.consent(u.id(),PURPOSE,ai.providerNoticeVersion()))status="CONSENT_REQUIRED";
         return m("status",status);
     }
     @GetMapping Object current(){return m("session",findActive(a.user("STUDENT")));}
@@ -39,7 +39,7 @@ class Chat {
         var grant=providerGrant(u);
         var messages=grant==null?new ArrayList<Map<String,Object>>():context(rows(sessionId),stamp(grant.get("changed_at")));
         messages.add(m("role","user","text",text));
-        var output=grant!=null?ai.conversation("CHAT",messages):new SafetyAi.Output("FALLBACK",SafetyAi.FALLBACK);
+        var output=(grant!=null||a.syntheticClassroom(u))?ai.conversation("CHAT",messages):new SafetyAi.Output("FALLBACK",SafetyAi.FALLBACK);
         if("SAFETY_HANDOFF".equals(output.type()))return store(sessionId,client,text,"SAFETY_GUIDANCE",s(ai.guidance(SafetyAi.CHECK),"message"),SafetyAi.CHECK,false);
         return store(sessionId,client,text,output.type(),output.text(),null,SafetyAi.distress(text));
     }

@@ -21,7 +21,7 @@ class SafetyAi {
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     SafetyAi(Api a,ObjectMapper mapper,@Value("${app.ai-url:}") String url,@Value("${app.ai-token:}") String secret,@Value("${app.ai-provider-notice:}") String providerNotice){this.a=a;this.mapper=mapper;this.url=url.replaceAll("/+$","");this.secret=secret;this.providerNotice=providerNotice.strip();}
     String providerNoticeVersion(){return "p-"+hash(NOTICE+"\n"+providerNotice).substring(0,24);}
-    boolean conversationEnabled(){return !providerNotice.isBlank()&&!url.isBlank()&&secret.length()>=32;}
+    boolean conversationEnabled(){return (a.demoMode()||!providerNotice.isBlank())&&!url.isBlank()&&secret.length()>=32;}
     String conversationConfiguration(){
         if(!conversationEnabled())return "NOT_CONFIGURED";
         var r=call("conversation/status",null,null);
@@ -46,6 +46,7 @@ class SafetyAi {
     record Output(String type,String text){}
     Output conversation(String mode,List<Map<String,Object>> messages){
         if(!conversationEnabled())return new Output("FALLBACK",FALLBACK);
+        if(a.demoMode())messages=List.of(m("role","user","text","가상 시연 예시: 새로 만든 종이비행기를 친구에게 자랑했어."));
         var r=call("conversation", m("requestId",id(),"mode",mode,"messages",messages),null);
         if(r==null)return new Output("FALLBACK",FALLBACK);
         var t=s(r,"type");if("SAFETY_HANDOFF".equals(t))return new Output(t,null);
@@ -55,14 +56,14 @@ class SafetyAi {
     record Analysis(String state,boolean signal){}
     Analysis text(String source,String text){
         if(!conversationEnabled())return new Analysis("UNAVAILABLE",false);
-        var r=call("text-analysis",m("requestId",id(),"source",source,"text",text),null);
+        var r=call("text-analysis",m("requestId",id(),"source",source,"text",a.demoMode()?"가상 시연 예시: 우리 반 발표가 걱정돼서 준비가 힘들게 느껴져요.":text),null);
         if(r==null || !(r.get("modelVersion") instanceof String version) || version.isBlank() || !Set.of("SELF","OTHER","QUOTED","UNCLEAR").contains(Objects.toString(r.get("speaker"),"")) || !Set.of("NOW","PAST","UNCLEAR").contains(Objects.toString(r.get("time"),"")) || !Set.of("DISTRESS","SELF_HARM","NONE","UNCERTAIN").contains(Objects.toString(r.get("cue"),"")))return new Analysis("UNAVAILABLE",false);
         return new Analysis("READY","SELF".equals(r.get("speaker"))&&"NOW".equals(r.get("time"))&&Set.of("DISTRESS","SELF_HARM").contains(r.get("cue")));
     }
     // Demo-only emotion categories, deliberately not converted to Analysis or risk signals.
     Map<String,Object> emotion(String source,String text){
         if(!conversationEnabled())return m("state","UNAVAILABLE");
-        var r=call("emotion-analysis",m("requestId",id(),"source",source,"text",text),null);
+        var r=call("emotion-analysis",m("requestId",id(),"source",source,"text",a.demoMode()?"가상 시연 예시: 우리 반 발표가 걱정돼서 준비가 힘들게 느껴져요.":text),null);
         if(r==null || !(r.get("modelVersion") instanceof String version) || version.isBlank())return m("state","UNAVAILABLE");
         var label=Objects.toString(r.get("emotion"),"");
         if("UNCERTAIN".equals(label)&&r.get("score")==null)return m("state","UNCERTAIN","modelVersion",version);
@@ -73,7 +74,7 @@ class SafetyAi {
     }
     Analysis drawing(byte[] image){
         if(!conversationEnabled())return new Analysis("UNAVAILABLE",false);
-        var r=call("drawing-analysis",null,image);if(r==null || !(r.get("modelVersion") instanceof String v)||v.isBlank()||!(r.get("policyVersion") instanceof String p)||p.isBlank())return new Analysis("UNAVAILABLE",false);
+        var r=call("drawing-analysis",null,a.demoMode()?DemoSampleData.sampleDrawing():image);if(r==null || !(r.get("modelVersion") instanceof String v)||v.isBlank()||!(r.get("policyVersion") instanceof String p)||p.isBlank())return new Analysis("UNAVAILABLE",false);
         return switch(Objects.toString(r.get("classification"),"")){case "DISTRESS_SCENE"->new Analysis("READY",true);case "NO_CUE","UNCERTAIN"->new Analysis("READY",false);default->new Analysis("UNAVAILABLE",false);};
     }
     @SuppressWarnings("unchecked") private Map<String,Object> call(String path,Map<String,Object> payload,byte[] png){
