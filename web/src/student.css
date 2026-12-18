@@ -43,42 +43,47 @@
 .bird-chat form{gap:8px}
 .bird-chat .button{min-height:34px;padding-block:6px}
 
-.journal-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:17px;align-items:start}
+.journal-workspace{--journal-paper:#f8f9f2;--journal-ink:#29392f;--journal-muted:#56665a;--journal-green:#304d3b;display:grid;grid-template-columns:minmax(0,1fr);gap:17px;align-items:start}
 .journal-workspace.has-day{grid-template-columns:auto minmax(0,1fr)}
-.journal-calendar{z-index:1;grid-row:1;grid-column:1;justify-self:center;width:min(100%,720px);background:#fff;border:1px solid #e7e0f2;border-radius:24px;box-shadow:0 6px 22px #4c357609;transform-origin:top left;isolation:isolate}
-.has-day .journal-calendar{position:relative;align-self:stretch;width:82px;min-height:54px;justify-self:start;color:#fff;background:#382b53;border-color:#594574;border-radius:28px;box-shadow:0 4px 14px #382b5330}
-.calendar-sheet{padding:clamp(14px,3.3vw,30px)}
+.journal-calendar{z-index:1;grid-row:1;grid-column:1;justify-self:center;width:min(100%,580px);color:var(--journal-ink);background:var(--journal-paper);border:1px solid #e1e7da;border-radius:24px;box-shadow:0 6px 22px #304d3b0a;transform-origin:top left;isolation:isolate}
+.has-day .journal-calendar{position:relative;align-self:stretch;width:82px;min-height:54px;justify-self:start;color:#fff;background:var(--journal-green);border-color:#43604d;border-radius:28px;box-shadow:0 4px 14px #304d3b30}
+.calendar-sheet{padding:clamp(14px,3.3vw,26px)}
 .calendar-sheet h2{display:flex;gap:8px;align-items:center}
-.calendar-sheet h2 svg,.calendar-sheet .cal-head .icon-button{color:var(--accent-dark)}
-.calendar-sheet .cal-head{margin:12px 0 6px}
-.calendar-sheet .calendar{gap:clamp(3px,1vw,8px)}
-.calendar-sheet .calendar button{min-height:clamp(42px,6vw,60px);grid-template-rows:auto 1em;align-content:center;font-size:14px}
-.calendar-sheet .calendar button[aria-current=date]{background:#f0e8ff;border-color:#d5c3f5;color:#533ba9;font-weight:800}
-.calendar-sheet .calendar button:hover:not(:disabled){background:#e9ddff}
-.calendar-date{display:flex;align-items:center;gap:clamp(2px,.6vw,6px);white-space:nowrap}
-.calendar-emoji{font-size:1em;line-height:1}
-.calendar-marker{line-height:1;font-size:11px}
+.calendar-sheet h2 svg,.calendar-sheet .cal-head .icon-button{color:#42664d}
+.calendar-sheet .cal-head .icon-button:hover:not(:disabled){background:#e8efe3}
+.calendar-sheet .cal-head{margin:10px 0 10px}
+.mood-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(4px,1vw,9px);text-align:center}
+.mood-calendar>small{color:var(--journal-muted);font-size:12px;font-weight:700;padding-bottom:3px}
+.mood-calendar button{min-width:0;display:grid;justify-items:center;align-content:start;gap:2px;padding:2px 0;border:0;border-radius:12px;background:transparent;color:var(--journal-muted)}
+.mood-calendar button:disabled{opacity:.72}
+.calendar-date{display:grid;place-items:center;min-width:24px;min-height:19px;padding-inline:4px;border-radius:12px;font-size:12px;font-weight:700;line-height:1}
+.mood-calendar button[aria-current=date] .calendar-date{background:#53795b;color:#fff}
+.mood-face{display:block;width:var(--face-size,32px);max-width:100%;height:auto;aspect-ratio:1}
+.calendar-face{--face-size:54px;max-width:calc(100% - 2px);border-radius:50%;transition:transform .18s ease,box-shadow .18s ease}
+.mood-calendar button:hover:not(:disabled) .calendar-face,.mood-calendar button:focus-visible .calendar-face{transform:translateY(-1px);box-shadow:0 0 0 2px var(--journal-paper),0 0 0 4px #597c59}
 .calendar-island{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:0;border:0;border-radius:inherit;color:inherit;background:transparent;transition:background .2s ease}
 .calendar-island:hover{background:#ffffff1a}
 .journal-mood{grid-row:1;grid-column:2;min-width:0;min-height:54px}
 .mood-row{--mood-narrow:82px;--mood-offset:137px;--mood-duration:.4s;--mood-ease:cubic-bezier(.22,.8,.22,1);display:grid;grid-template-columns:minmax(0,1fr);align-items:center;min-height:72px;transition:min-height var(--mood-duration) var(--mood-ease)}
 .mood-row.mood-folded{min-height:59px}
-.mood-island{position:relative;grid-area:1/1;justify-self:start;align-self:stretch;display:flex;align-items:center;gap:3px;width:100%;padding:6px 13px;border:1px solid var(--line);border-radius:19px;background:#fff;transition:width var(--mood-duration) var(--mood-ease),border-radius var(--mood-duration) var(--mood-ease),background-color .28s ease,border-color .28s ease}
-.mood-folded .mood-island{width:var(--mood-narrow);justify-content:center;flex-direction:column;padding-inline:0;color:#fff;background:#382b53;border-color:#594574;border-radius:28px;box-shadow:0 4px 14px #382b5326}
+.mood-island{position:relative;grid-area:1/1;justify-self:start;align-self:stretch;display:flex;align-items:center;gap:3px;width:100%;padding:6px 13px;border:1px solid #e1e7da;border-radius:19px;color:var(--journal-ink);background:var(--journal-paper);transition:width var(--mood-duration) var(--mood-ease),border-radius var(--mood-duration) var(--mood-ease),background-color .28s ease,border-color .28s ease}
+.mood-folded .mood-island{width:var(--mood-narrow);justify-content:center;flex-direction:column;padding-inline:0;color:#fff;background:var(--journal-green);border-color:#43604d;border-radius:28px;box-shadow:0 4px 14px #304d3b26}
 .mood-island-toggle{position:absolute;inset:0;width:100%;border:0;border-radius:inherit;background:transparent}
 .mood-island-toggle:hover{background:#ffffff19}
 .mood-island h2{font-size:15px;line-height:1.25}
-.mood-island time{display:block;color:var(--muted);font-size:12px}
-.mood-folded .mood-island time{color:#f0e6ff;text-align:center;font-size:10px;line-height:1.1}
+.mood-island time{display:block;color:var(--journal-muted);font-size:12px}
+.mood-folded .mood-island time{color:#e5f0df;text-align:center;font-size:10px;line-height:1.1}
 .mood-short-date{display:none}
 .mood-folded .mood-island h2,.mood-folded .mood-full-date{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .mood-folded .mood-short-date{display:inline}
-.mood-island-emoji{display:grid;place-items:center;flex-shrink:0;width:29px;height:29px;border-radius:50%;font-size:17px}
+.mood-island-face{--face-size:29px}
 .mood-picker-slot{grid-area:1/1;position:relative;justify-self:start;width:min(420px,calc(100% - var(--mood-offset)));min-width:0;margin-left:var(--mood-offset);transition:transform var(--mood-duration) var(--mood-ease),opacity .19s ease-out,visibility 0s}
 .mood-folded .mood-picker-slot{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(-28px) scale(.94);transition-delay:0s,0s,.19s}
 .mood-row .moods{margin:0;padding:5px 7px 5px 0}
-.mood-row .mood{min-height:44px;padding:3px 1px;gap:2px;align-content:center}
-.mood-row .mood span{width:27px;height:27px;font-size:17px}
+.mood-row .mood{min-height:46px;padding:3px 1px;gap:2px;align-content:center;border-color:transparent;background:transparent;color:var(--journal-ink)}
+.mood-row .mood:hover,.mood-row .mood.selected{background:#eaf1e2;border-color:#9bad94;color:#314b35}
+.mood-row .mood .mood-face{--face-size:32px}
+.mood-row .mood:focus-within{outline-color:#597c59}
 .journal-load{padding:8px}
 .journal-day-content{grid-column:1/-1;display:grid;min-width:0;gap:17px}
 .journal-day-columns{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:stretch;gap:17px}
@@ -100,7 +105,7 @@
  .service-banner,.journal-day-content,.profile-links:not([hidden]){animation:student-enter .24s ease-out both}
  .bird-chat:not([hidden]){animation:chat-unfold .22s ease-out both}
  .calendar-island svg{animation:island-glyph .17s .13s ease-out both}
- .mood-island-emoji{animation:island-glyph .23s ease-out both}
+ .mood-island-face{animation:island-glyph .23s ease-out both}
 }
 
 @media(max-width:760px){
@@ -124,9 +129,9 @@
  .journal-workspace{gap:9px}
  .has-day .journal-calendar{width:50px;border-radius:24px}
  .calendar-island svg:last-child{display:none}
- .calendar-sheet .calendar button{grid-template-columns:minmax(0,1fr);font-size:12px;padding-inline:1px}
- .calendar-sheet .calendar-date{gap:2px}
- .calendar-sheet .calendar-emoji{font-size:11px}
+ .mood-calendar{gap:3px}
+ .mood-calendar>small,.calendar-date{font-size:11px}
+ .calendar-date{min-width:21px;min-height:18px}
  .mood-row{--mood-narrow:50px;--mood-offset:68px;min-height:66px}
  .mood-row.mood-folded{min-height:57px}
  .mood-island{padding-inline:5px}
@@ -135,7 +140,7 @@
  .mood-short-date{display:inline}
  .mood-full-date{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  .mood-row .moods{gap:3px;padding-right:3px}
- .mood-row .mood span{width:24px;height:24px;font-size:16px}
+ .mood-row .mood .mood-face{--face-size:27px}
  .mood-row .mood b{font-size:clamp(8px,2.1vw,10px)}
 }
 @media(max-width:360px){

@@ -5,6 +5,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {api,ask,kst,moods,type List,type Mood,type Safety} from './api';
 import {Empty,Feedback,Heading,Load,MoodPicker,Panel,SafetyBox} from './ui';
 import {SaveIndicator,useAutosave} from './autosave';
+import {MoodFace} from './mood-face';
 
 type TextEntry={version:number;text:string};
 type Drawing={version:number};
@@ -16,7 +17,7 @@ export function Journal(){
  const selected=/^\d{4}-\d{2}-\d{2}$/.test(requested)&&requested<=today&&Number.isFinite(Date.parse(requested))&&new Date(requested).toISOString().slice(0,10)===requested?requested:null;
  const [month,setMonth]=useState((selected??today).slice(0,7)),[safe,setSafe]=useState<Safety|null>(null);
  const calendar=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
- const previous=useRef<DOMRect|null>(null),motion=useRef<Animation|null>(null),focusDate=useRef<string|null>(null);
+ const previous=useRef<{rect:DOMRect;color:string}|null>(null),motion=useRef<Animation|null>(null),focusDate=useRef<string|null>(null);
  const q=ask<Month>(selected?undefined:'/journal/month?month='+month);
  const day=ask<Day>(selected?'/journal/days/'+selected:undefined);
  const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),count=new Date(Date.UTC(y,m,0)).getUTCDate();
@@ -24,7 +25,7 @@ export function Journal(){
  function changeDate(date:string|null){
   const surface=calendar.current;
   if(surface&&surface.getBoundingClientRect().top<75)window.scrollTo({top:0,behavior:'instant'});
-  previous.current=surface?.getBoundingClientRect()??null;
+  previous.current=surface?{rect:surface.getBoundingClientRect(),color:getComputedStyle(surface).backgroundColor}:null;
   focusDate.current=date?null:selected;
   if(!date&&selected)setMonth(selected.slice(0,7));
   setSafe(null);
@@ -33,15 +34,16 @@ export function Journal(){
   setParams(next,{replace:true,preventScrollReset:true});
  }
  useLayoutEffect(()=>{
-  const first=previous.current,node=calendar.current;previous.current=null;
-  if(!first||!node)return;
+  const before=previous.current,node=calendar.current;previous.current=null;
+  if(!before||!node)return;
+  const first=before.rect;
   motion.current?.cancel();
   const last=node.getBoundingClientRect();
   if(last.width&&last.height&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof node.animate==='function'){
    const sx=first.width/last.width,sy=first.height/last.height;
    const radius=(selected?24:Math.min(first.height/2,28));
    motion.current=node.animate([
-    {transform:'translate('+(first.left-last.left)+'px,'+(first.top-last.top)+'px) scale('+sx+','+sy+')',borderRadius:radius/sx+'px / '+radius/sy+'px',backgroundColor:selected?'#fff':'#382b53'},
+    {transform:'translate('+(first.left-last.left)+'px,'+(first.top-last.top)+'px) scale('+sx+','+sy+')',borderRadius:radius/sx+'px / '+radius/sy+'px',backgroundColor:before.color},
     {transform:'none',borderRadius:getComputedStyle(node).borderRadius,backgroundColor:getComputedStyle(node).backgroundColor},
    ],{duration:360,easing:'cubic-bezier(.22,.8,.22,1)'});
   }
@@ -61,9 +63,9 @@ export function Journal(){
     {selected?<button type="button" className="calendar-island" ref={toggle} onClick={()=>changeDate(null)} aria-label="마음 달력 열기" aria-expanded={false}><CalendarDays size={24}/><ChevronDown size={15}/></button>:<div className="calendar-sheet">
      <h2><CalendarDays size={20}/> 마음 달력</h2>
      <div className="cal-head"><button className="icon-button" aria-label="이전 달" onClick={()=>move(-1)}><ChevronLeft/></button><strong>{y}년 {m}월</strong><button className="icon-button" aria-label="다음 달" disabled={month>=today.slice(0,7)} onClick={()=>move(1)}><ChevronRight/></button></div>
-     <Load query={q}><div className="calendar">{'일 월 화 수 목 금 토'.split(' ').map(x=><small key={x}>{x}</small>)}{Array.from({length:first},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:count},(_,i)=>{
+     <Load query={q}><div className="mood-calendar">{'일 월 화 수 목 금 토'.split(' ').map(x=><small key={x}>{x}</small>)}{Array.from({length:first},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:count},(_,i)=>{
       const date=month+'-'+String(i+1).padStart(2,'0'),item=q.data?.days.find(x=>x.date===date),mood=moods.find(x=>x[0]===item?.mood);
-      return <button key={date} data-date={date} aria-label={date+(mood?' · '+mood[1]:'')} aria-current={date===today?'date':undefined} disabled={date>today} onClick={()=>changeDate(date)}><span className="calendar-date">{i+1}{mood&&<span className="calendar-emoji" aria-hidden="true">{mood[2]}</span>}</span><span aria-hidden="true" className="calendar-marker">{item?.entryCount&&!mood?'·':''}</span></button>;
+      return <button key={date} data-date={date} aria-label={date+(mood?' · '+mood[1]:'')} aria-current={date===today?'date':undefined} disabled={date>today} onClick={()=>changeDate(date)}><span className="calendar-date">{i+1}</span><MoodFace className="calendar-face" mood={mood?.[0]??null} recorded={!!item?.entryCount}/></button>;
      })}</div></Load>
     </div>}
    </div>
@@ -108,7 +110,7 @@ function DayEditor({data,onSafety}:{data:Day;onSafety:(s:Safety)=>void}){
  return <>
   <section className={'journal-mood mood-row'+(folded?' mood-folded':'')} aria-labelledby="journal-mood-title">
    <div className="mood-island">
-    {folded&&current&&<span className="mood-island-emoji" style={{background:current[3]}} aria-hidden="true">{current[2]}</span>}
+    {folded&&current&&<MoodFace className="mood-island-face" mood={current[0]}/>}
     <div><h2 id="journal-mood-title">이날의 기분</h2><time dateTime={data.date}><span className="mood-full-date">{data.date}</span><span className="mood-short-date" aria-hidden="true">{data.date.slice(5).replace('-','.')}</span></time></div>
     {folded&&current&&<button type="button" className="mood-island-toggle" ref={moodToggle} aria-label={`${current[1]} · 기분 선택 펼치기`} aria-expanded={false} aria-controls="journal-mood-picker" onClick={()=>fold(false)}/>}
    </div>
